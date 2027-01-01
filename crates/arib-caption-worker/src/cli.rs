@@ -246,7 +246,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
         let output = args
             .next()
             .map(PathBuf::from)
-            .unwrap_or_else(|| path.with_extension("caption.mmtp.jsonl"));
+            .unwrap_or_else(|| derive_default_output_path(path, "caption.mmtp.jsonl"));
         let mut overwrite = false;
         for flag in args.by_ref() {
             match flag.to_string_lossy().as_ref() {
@@ -269,7 +269,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
         let output = args
             .next()
             .map(PathBuf::from)
-            .unwrap_or_else(|| path.with_extension("ass"));
+            .unwrap_or_else(|| derive_default_output_path(path, "ass"));
         let mut options = ConversionOptions::default();
         let mut archive_only = false;
         while let Some(flag) = args.next() {
@@ -395,7 +395,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let conflict = error
                     .get_ref()
                     .and_then(|error| error.downcast_ref::<ExportConflict>());
-                let drcs_report = output.with_extension("drcs.json");
+                let drcs_report = derive_sidecar_path(&output, "drcs.json");
                 if requested_drcs_report
                     && conflict.is_some_and(|conflict| conflict.drcs_report_created)
                     && drcs_report.exists()
@@ -405,7 +405,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
                         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
                         .and_then(|report| report["glyphs"].as_array().map(Vec::len))
                         .unwrap_or_default();
-                    let drcs_directory = output.with_extension("drcs");
+                    let drcs_directory = derive_sidecar_path(&output, "drcs");
                     emit_json(&serde_json::json!({
                         "type": "drcs-discovered",
                         "count": count,

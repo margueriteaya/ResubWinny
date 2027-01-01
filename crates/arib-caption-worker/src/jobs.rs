@@ -4,78 +4,67 @@ use std::cell::RefCell;
 fn create_editable_ass_writer(
     output: &Path,
     options: &ConversionOptions,
-) -> io::Result<(Option<PathBuf>, Option<BufWriter<File>>)> {
+) -> io::Result<Option<PartWriter>> {
     if !options.preserve_position || (!options.srt && !options.webvtt) {
-        return Ok((None, None));
+        return Ok(None);
     }
-    let path = output.with_extension("editable.ass.part");
-    let mut writer = BufWriter::new(File::create(&path)?);
-    write_ass_header(&mut writer)?;
-    Ok((Some(path), Some(writer)))
+    let target = derive_sidecar_path(output, "editable.ass");
+    let mut part = PartWriter::create(&target)?;
+    write_ass_header(part.writer_mut())?;
+    Ok(Some(part))
+}
+
+struct AssTtmlGroupContext<'a> {
+    writer: &'a mut BufWriter<File>,
+    pending: &'a mut Vec<TtmlCaption>,
+    semantic_state: &'a mut crate::caption_features::CaptionSequenceState,
+    archive_writer: Option<&'a mut BufWriter<File>>,
+    ttml_writer: Option<&'a mut BufWriter<File>>,
+    editable_writer: Option<&'a mut BufWriter<File>>,
+    options: &'a ConversionOptions,
 }
 
 fn queue_ass_ttml_caption(
-    writer: &mut BufWriter<File>,
-    pending: &mut Vec<TtmlCaption>,
-    semantic_state: &mut crate::caption_features::CaptionSequenceState,
-    archive_writer: &mut Option<BufWriter<File>>,
-    ttml_writer: &mut Option<BufWriter<File>>,
-    editable_writer: &mut Option<BufWriter<File>>,
-    options: &ConversionOptions,
+    context: &mut AssTtmlGroupContext<'_>,
     caption: TtmlCaption,
 ) -> io::Result<()> {
-    let same_group = pending
+    let same_group = context
+        .pending
         .first()
         .is_none_or(|first| first.start_ms == caption.start_ms);
     if !same_group {
-        flush_ass_ttml_group(
-            writer,
-            pending,
-            semantic_state,
-            archive_writer,
-            ttml_writer,
-            editable_writer,
-            options,
-        )?;
+        flush_ass_ttml_group(context)?;
     }
-    pending.push(caption);
+    context.pending.push(caption);
     Ok(())
 }
 
-fn flush_ass_ttml_group(
-    writer: &mut BufWriter<File>,
-    pending: &mut Vec<TtmlCaption>,
-    semantic_state: &mut crate::caption_features::CaptionSequenceState,
-    archive_writer: &mut Option<BufWriter<File>>,
-    ttml_writer: &mut Option<BufWriter<File>>,
-    editable_writer: &mut Option<BufWriter<File>>,
-    options: &ConversionOptions,
-) -> io::Result<()> {
+fn flush_ass_ttml_group(context: &mut AssTtmlGroupContext<'_>) -> io::Result<()> {
     let mut groups = BTreeMap::<(i64, i64), Vec<TtmlCaption>>::new();
-    for caption in pending.drain(..) {
+    for caption in context.pending.drain(..) {
         groups
             .entry((caption.start_ms, caption.end_ms))
             .or_default()
             .push(caption);
     }
     for mut captions in groups.into_values() {
-        annotate_ttml_group_semantics_with_state(&mut captions, semantic_state);
+        annotate_ttml_group_semantics_with_state(&mut captions, context.semantic_state);
         associate_standalone_ttml_ruby(&mut captions);
         for caption in &captions {
-            if let Some(archive_writer) = archive_writer.as_mut() {
+            if let Some(archive_writer) = context.archive_writer.as_deref_mut() {
                 write_caption_archive_record(archive_writer, CaptionCueRef::AribTtml(caption))?;
             }
-            if let Some(ttml_writer) = ttml_writer.as_mut() {
-                write_ttml_caption(ttml_writer, caption, options)?;
+            if let Some(ttml_writer) = context.ttml_writer.as_deref_mut() {
+                write_ttml_caption(ttml_writer, caption, context.options)?;
             }
         }
-        if options.preserve_position {
-            write_ass_ttml_group(writer, &captions, options)?;
-            if let Some(editable_writer) = editable_writer.as_mut() {
-                write_ass_ttml_flat_group(editable_writer, &captions, options)?;
+        if context.options.preserve_position {
+            write_ass_ttml_group(context.writer, &captions, context.options)?;
+            if let Some(editable_writer) = context.editable_writer.as_deref_mut() {
+                write_ass_ttml_flat_group(editable_writer, &captions, context.options)?;
             }
         } else {
-            write_ass_ttml_flat_group(writer, &captions, options)?;
+            write_ass_ttml_flat_group(context.writer, &captions, context.options)?;
         }
     }
     Ok(())
@@ -203,46 +192,40 @@ where
     } else {
         tracks.retain_default_caption_tracks();
     }
-    let temporary = output.with_extension("ass.part");
-    let mut writer = BufWriter::new(File::create(&temporary)?);
-    let ttml = options.ttml.then(|| output.with_extension("ttml"));
-    let ttml_temporary = ttml.as_ref().map(|path| path.with_extension("ttml.part"));
-    let mut ttml_writer = match &ttml_temporary {
-        Some(path) => {
-            let mut writer = BufWriter::new(File::create(path)?);
-            write_ttml_header(&mut writer)?;
-            Some(writer)
+    let mut writer = PartWriter::create(output)?;
+    let ttml = options.ttml.then(|| derive_sidecar_path(output, "ttml"));
+    let mut ttml_writer = match &ttml {
+        Some(ttml_path) => {
+            let mut part = PartWriter::create(ttml_path)?;
+            write_ttml_header(part.writer_mut())?;
+            Some(part)
         }
         None => None,
     };
     let archive = options
         .archive
-        .then(|| output.with_extension("caption.jsonl"));
-    let archive_temporary = archive
-        .as_ref()
-        .map(|path| path.with_extension("jsonl.part"));
-    let mut archive_writer = match &archive_temporary {
-        Some(temporary_path) => {
-            let mut writer = BufWriter::new(File::create(temporary_path)?);
-            write_archive_header(&mut writer, path, "arib_ttml")?;
-            Some(writer)
+        .then(|| derive_sidecar_path(output, "caption.jsonl"));
+    let mut archive_writer = match &archive {
+        Some(archive_path) => {
+            let mut part = PartWriter::create(archive_path)?;
+            write_archive_header(part.writer_mut(), path, "arib_ttml")?;
+            Some(part)
         }
         None => None,
     };
     let raw = options
         .raw
-        .then(|| output.with_extension("caption.pes.jsonl"));
-    let raw_temporary = raw.as_ref().map(|path| path.with_extension("jsonl.part"));
-    let mut raw_writer = match &raw_temporary {
-        Some(temporary_path) => {
-            let mut writer = BufWriter::new(File::create(temporary_path)?);
-            write_raw_header(&mut writer, path, "arib_ttml_private_pes")?;
-            Some(writer)
+        .then(|| derive_sidecar_path(output, "caption.pes.jsonl"));
+    let mut raw_writer = match &raw {
+        Some(raw_path) => {
+            let mut part = PartWriter::create(raw_path)?;
+            write_raw_header(part.writer_mut(), path, "arib_ttml_private_pes")?;
+            Some(part)
         }
         None => None,
     };
-    write_ass_header(&mut writer)?;
-    let (editable_temporary, mut editable_writer) = create_editable_ass_writer(output, &options)?;
+    write_ass_header(writer.writer_mut())?;
+    let mut editable_writer = create_editable_ass_writer(output, &options)?;
     let mut pending_ass = Vec::new();
     let mut semantic_state = crate::caption_features::CaptionSequenceState::default();
     let scan = match packetisation {
@@ -251,23 +234,23 @@ where
             &tracks,
             |caption| {
                 assess_ttml_caption(&options, &caption)?;
-                queue_ass_ttml_caption(
-                    &mut writer,
-                    &mut pending_ass,
-                    &mut semantic_state,
-                    &mut archive_writer,
-                    &mut ttml_writer,
-                    &mut editable_writer,
-                    &options,
-                    caption,
-                )?;
+                let mut group = AssTtmlGroupContext {
+                    writer: writer.writer_mut(),
+                    pending: &mut pending_ass,
+                    semantic_state: &mut semantic_state,
+                    archive_writer: archive_writer.as_mut().map(PartWriter::writer_mut),
+                    ttml_writer: ttml_writer.as_mut().map(PartWriter::writer_mut),
+                    editable_writer: editable_writer.as_mut().map(PartWriter::writer_mut),
+                    options: &options,
+                };
+                queue_ass_ttml_caption(&mut group, caption)?;
                 Ok(())
             },
             |summary| progress(summary),
             &mut cancelled,
             |pid, packet_offset, pes| {
                 if let Some(raw_writer) = &mut raw_writer {
-                    write_raw_pes_record(raw_writer, pid, packet_offset, pes)?;
+                    write_raw_pes_record(raw_writer.writer_mut(), pid, packet_offset, pes)?;
                 }
                 Ok(())
             },
@@ -277,23 +260,23 @@ where
             &tracks,
             |caption| {
                 assess_ttml_caption(&options, &caption)?;
-                queue_ass_ttml_caption(
-                    &mut writer,
-                    &mut pending_ass,
-                    &mut semantic_state,
-                    &mut archive_writer,
-                    &mut ttml_writer,
-                    &mut editable_writer,
-                    &options,
-                    caption,
-                )?;
+                let mut group = AssTtmlGroupContext {
+                    writer: writer.writer_mut(),
+                    pending: &mut pending_ass,
+                    semantic_state: &mut semantic_state,
+                    archive_writer: archive_writer.as_mut().map(PartWriter::writer_mut),
+                    ttml_writer: ttml_writer.as_mut().map(PartWriter::writer_mut),
+                    editable_writer: editable_writer.as_mut().map(PartWriter::writer_mut),
+                    options: &options,
+                };
+                queue_ass_ttml_caption(&mut group, caption)?;
                 Ok(())
             },
             |summary| progress(summary),
             cancelled,
             |pid, packet_offset, pes| {
                 if let Some(raw_writer) = &mut raw_writer {
-                    write_raw_pes_record(raw_writer, pid, packet_offset, pes)?;
+                    write_raw_pes_record(raw_writer.writer_mut(), pid, packet_offset, pes)?;
                 }
                 Ok(())
             },
@@ -305,58 +288,46 @@ where
             summary
         }
         Err(error) => {
-            let _ = fs::remove_file(&temporary);
-            if let Some(path) = &archive_temporary {
-                let _ = fs::remove_file(path);
-            }
-            if let Some(path) = &ttml_temporary {
-                let _ = fs::remove_file(path);
-            }
-            if let Some(path) = &raw_temporary {
-                let _ = fs::remove_file(path);
-            }
-            if let Some(path) = &editable_temporary {
-                let _ = fs::remove_file(path);
-            }
+            drop(writer);
+            drop(archive_writer);
+            drop(ttml_writer);
+            drop(raw_writer);
+            drop(editable_writer);
             return Err(error);
         }
     };
-    flush_ass_ttml_group(
-        &mut writer,
-        &mut pending_ass,
-        &mut semantic_state,
-        &mut archive_writer,
-        &mut ttml_writer,
-        &mut editable_writer,
+    {
+        let mut group = AssTtmlGroupContext {
+            writer: writer.writer_mut(),
+            pending: &mut pending_ass,
+            semantic_state: &mut semantic_state,
+            archive_writer: archive_writer.as_mut().map(PartWriter::writer_mut),
+            ttml_writer: ttml_writer.as_mut().map(PartWriter::writer_mut),
+            editable_writer: editable_writer.as_mut().map(PartWriter::writer_mut),
+            options: &options,
+        };
+        flush_ass_ttml_group(&mut group)?;
+    }
+    if let Some(editable_writer) = editable_writer.as_mut() {
+        editable_writer.finish_writer()?;
+    }
+    writer.publish(output, options.overwrite)?;
+    if let (Some(mut ttml_writer), Some(ttml)) = (ttml_writer, ttml.as_ref()) {
+        write_ttml_footer(ttml_writer.writer_mut())?;
+        ttml_writer.publish(ttml, options.overwrite)?;
+    }
+    if let (Some(mut archive_writer), Some(archive)) = (archive_writer, archive.as_ref()) {
+        write_archive_record(archive_writer.writer_mut(), "summary", &summary)?;
+        archive_writer.publish(archive, options.overwrite)?;
+    }
+    if let (Some(raw_writer), Some(raw)) = (raw_writer, raw.as_ref()) {
+        raw_writer.publish(raw, options.overwrite)?;
+    }
+    let (ass, font_directory, srt, webvtt) = finalize_ass_outputs(
+        output,
+        editable_writer.as_ref().map(PartWriter::path),
         &options,
     )?;
-    if let Some(editable_writer) = editable_writer.as_mut() {
-        editable_writer.flush()?;
-    }
-    writer.flush()?;
-    publish_file(&temporary, output, options.overwrite)?;
-    if let (Some(mut ttml_writer), Some(ttml), Some(ttml_temporary)) =
-        (ttml_writer, ttml.as_ref(), ttml_temporary.as_ref())
-    {
-        write_ttml_footer(&mut ttml_writer)?;
-        ttml_writer.flush()?;
-        publish_file(ttml_temporary, ttml, options.overwrite)?;
-    }
-    if let (Some(mut archive_writer), Some(archive), Some(archive_temporary)) =
-        (archive_writer, archive.as_ref(), archive_temporary.as_ref())
-    {
-        write_archive_record(&mut archive_writer, "summary", &summary)?;
-        archive_writer.flush()?;
-        publish_file(archive_temporary, archive, options.overwrite)?;
-    }
-    if let (Some(mut raw_writer), Some(raw), Some(raw_temporary)) =
-        (raw_writer, raw.as_ref(), raw_temporary.as_ref())
-    {
-        raw_writer.flush()?;
-        publish_file(raw_temporary, raw, options.overwrite)?;
-    }
-    let (ass, font_directory, srt, webvtt) =
-        finalize_ass_outputs(output, editable_temporary.as_deref(), &options)?;
     let primary = ass
         .as_ref()
         .or(ttml.as_ref())
@@ -398,41 +369,35 @@ where
             "output file already exists",
         ));
     }
-    let temporary = output.with_extension("ass.part");
-    let mut writer = BufWriter::new(File::create(&temporary)?);
-    let ttml = options.ttml.then(|| output.with_extension("ttml"));
-    let ttml_temporary = ttml.as_ref().map(|path| path.with_extension("ttml.part"));
-    let mut ttml_writer = match &ttml_temporary {
-        Some(path) => {
-            let mut writer = BufWriter::new(File::create(path)?);
-            write_ttml_header(&mut writer)?;
-            Some(writer)
+    let mut writer = PartWriter::create(output)?;
+    let ttml = options.ttml.then(|| derive_sidecar_path(output, "ttml"));
+    let mut ttml_writer = match &ttml {
+        Some(ttml_path) => {
+            let mut part = PartWriter::create(ttml_path)?;
+            write_ttml_header(part.writer_mut())?;
+            Some(part)
         }
         None => None,
     };
     let archive = options
         .archive
-        .then(|| output.with_extension("caption.jsonl"));
-    let archive_temporary = archive
-        .as_ref()
-        .map(|path| path.with_extension("jsonl.part"));
-    let archive_writer = RefCell::new(match &archive_temporary {
-        Some(temporary_path) => {
-            let mut writer = BufWriter::new(File::create(temporary_path)?);
-            write_archive_header(&mut writer, path, "isdb_s3_mmt_stpp_ttml")?;
-            Some(writer)
+        .then(|| derive_sidecar_path(output, "caption.jsonl"));
+    let archive_writer = RefCell::new(match &archive {
+        Some(archive_path) => {
+            let mut part = PartWriter::create(archive_path)?;
+            write_archive_header(part.writer_mut(), path, "isdb_s3_mmt_stpp_ttml")?;
+            Some(part)
         }
         None => None,
     });
     let raw = options
         .raw
-        .then(|| output.with_extension("caption.mmtp.jsonl"));
-    let raw_temporary = raw.as_ref().map(|path| path.with_extension("jsonl.part"));
-    let mut raw_writer = match &raw_temporary {
-        Some(path) => {
-            let mut writer = BufWriter::new(File::create(path)?);
-            write_tlv_raw_header(&mut writer, path)?;
-            Some(writer)
+        .then(|| derive_sidecar_path(output, "caption.mmtp.jsonl"));
+    let mut raw_writer = match &raw {
+        Some(raw_path) => {
+            let mut part = PartWriter::create(raw_path)?;
+            write_tlv_raw_header(part.writer_mut(), path)?;
+            Some(part)
         }
         None => None,
     };
@@ -448,8 +413,8 @@ where
     );
     let report_b62 = RefCell::new(BTreeMap::<String, B62DrcsReportGlyph>::new());
     let report_b62_bytes = RefCell::new(0_usize);
-    write_ass_header(&mut writer)?;
-    let (editable_temporary, mut editable_writer) = create_editable_ass_writer(output, &options)?;
+    write_ass_header(writer.writer_mut())?;
+    let mut editable_writer = create_editable_ass_writer(output, &options)?;
     let mut pending_ass = Vec::new();
     let mut semantic_state = crate::caption_features::CaptionSequenceState::default();
     let mut feature_summary = CaptionFeatureSummary::default();
@@ -533,7 +498,8 @@ where
             }
             feature_summary.observe_ttml(&caption);
             let mut archive = archive_writer.borrow_mut();
-            if let Some(archive_writer) = &mut *archive {
+            if let Some(archive_part) = &mut *archive {
+                let archive_writer = archive_part.writer_mut();
                 for resource in ttml_resource_references(&caption) {
                     // A reference can be repeated by every caption in a long
                     // programme. Keep the archive streaming and bounded by
@@ -553,16 +519,16 @@ where
                     }
                 }
             }
-            queue_ass_ttml_caption(
-                &mut writer,
-                &mut pending_ass,
-                &mut semantic_state,
-                &mut archive,
-                &mut ttml_writer,
-                &mut editable_writer,
-                &options,
-                caption,
-            )?;
+            let mut group = AssTtmlGroupContext {
+                writer: writer.writer_mut(),
+                pending: &mut pending_ass,
+                semantic_state: &mut semantic_state,
+                archive_writer: archive.as_mut().map(PartWriter::writer_mut),
+                ttml_writer: ttml_writer.as_mut().map(PartWriter::writer_mut),
+                editable_writer: editable_writer.as_mut().map(PartWriter::writer_mut),
+                options: &options,
+            };
+            queue_ass_ttml_caption(&mut group, caption)?;
             Ok(())
         },
         |summary| progress(summary),
@@ -580,9 +546,10 @@ where
                         .collect(),
                 ));
             }
-            if let Some(archive_writer) = &mut *archive_writer.borrow_mut()
+            if let Some(archive_part) = &mut *archive_writer.borrow_mut()
                 && let Some(mpu_sequence_number) = payload.mpu_sequence_number
             {
+                let archive_writer = archive_part.writer_mut();
                 for resource in &payload.resources {
                     let evidence =
                         ttml_resource_evidence(payload.packet_id, mpu_sequence_number, resource);
@@ -592,7 +559,7 @@ where
                 }
             }
             if let Some(raw_writer) = &mut raw_writer {
-                write_tlv_raw_payload(raw_writer, packet_offset, payload)?;
+                write_tlv_raw_payload(raw_writer.writer_mut(), packet_offset, payload)?;
             }
             Ok(())
         },
@@ -607,35 +574,29 @@ where
             summary
         }
         Err(error) => {
-            let _ = fs::remove_file(&temporary);
-            if let Some(path) = &archive_temporary {
-                let _ = fs::remove_file(path);
-            }
-            if let Some(path) = &ttml_temporary {
-                let _ = fs::remove_file(path);
-            }
-            if let Some(path) = &raw_temporary {
-                let _ = fs::remove_file(path);
-            }
-            if let Some(path) = &editable_temporary {
-                let _ = fs::remove_file(path);
-            }
+            drop(writer);
+            drop(archive_writer);
+            drop(ttml_writer);
+            drop(raw_writer);
+            drop(editable_writer);
             return Err(error);
         }
     };
     {
         let mut archive = archive_writer.borrow_mut();
-        flush_ass_ttml_group(
-            &mut writer,
-            &mut pending_ass,
-            &mut semantic_state,
-            &mut archive,
-            &mut ttml_writer,
-            &mut editable_writer,
-            &options,
-        )?;
+        let mut group = AssTtmlGroupContext {
+            writer: writer.writer_mut(),
+            pending: &mut pending_ass,
+            semantic_state: &mut semantic_state,
+            archive_writer: archive.as_mut().map(PartWriter::writer_mut),
+            ttml_writer: ttml_writer.as_mut().map(PartWriter::writer_mut),
+            editable_writer: editable_writer.as_mut().map(PartWriter::writer_mut),
+            options: &options,
+        };
+        flush_ass_ttml_group(&mut group)?;
     }
-    if let Some(archive_writer) = &mut *archive_writer.borrow_mut() {
+    if let Some(archive_part) = &mut *archive_writer.borrow_mut() {
+        let archive_writer = archive_part.writer_mut();
         for asset in archived_assets {
             write_archive_record(archive_writer, "asset_evidence", &asset)?;
         }
@@ -646,34 +607,27 @@ where
         None
     };
     if let Some(editable_writer) = editable_writer.as_mut() {
-        editable_writer.flush()?;
+        editable_writer.finish_writer()?;
     }
-    writer.flush()?;
-    publish_file(&temporary, output, options.overwrite)?;
-    if let (Some(mut ttml_writer), Some(ttml), Some(ttml_temporary)) =
-        (ttml_writer, ttml.as_ref(), ttml_temporary.as_ref())
+    writer.publish(output, options.overwrite)?;
+    if let (Some(mut ttml_writer), Some(ttml)) = (ttml_writer, ttml.as_ref()) {
+        write_ttml_footer(ttml_writer.writer_mut())?;
+        ttml_writer.publish(ttml, options.overwrite)?;
+    }
+    if let (Some(mut archive_writer), Some(archive)) =
+        (archive_writer.into_inner(), archive.as_ref())
     {
-        write_ttml_footer(&mut ttml_writer)?;
-        ttml_writer.flush()?;
-        publish_file(ttml_temporary, ttml, options.overwrite)?;
+        write_archive_record(archive_writer.writer_mut(), "summary", &summary)?;
+        archive_writer.publish(archive, options.overwrite)?;
     }
-    if let (Some(mut archive_writer), Some(archive), Some(archive_temporary)) = (
-        archive_writer.into_inner(),
-        archive.as_ref(),
-        archive_temporary.as_ref(),
-    ) {
-        write_archive_record(&mut archive_writer, "summary", &summary)?;
-        archive_writer.flush()?;
-        publish_file(archive_temporary, archive, options.overwrite)?;
+    if let (Some(raw_writer), Some(raw)) = (raw_writer, raw.as_ref()) {
+        raw_writer.publish(raw, options.overwrite)?;
     }
-    if let (Some(mut raw_writer), Some(raw), Some(raw_temporary)) =
-        (raw_writer, raw.as_ref(), raw_temporary.as_ref())
-    {
-        raw_writer.flush()?;
-        publish_file(raw_temporary, raw, options.overwrite)?;
-    }
-    let (ass, font_directory, srt, webvtt) =
-        finalize_ass_outputs(output, editable_temporary.as_deref(), &options)?;
+    let (ass, font_directory, srt, webvtt) = finalize_ass_outputs(
+        output,
+        editable_writer.as_ref().map(PartWriter::path),
+        &options,
+    )?;
     let primary = ass
         .as_ref()
         .or(ttml.as_ref())
@@ -687,7 +641,9 @@ where
         output: primary,
         ass,
         font_directory,
-        drcs_directory: drcs_report.as_ref().map(|_| output.with_extension("drcs")),
+        drcs_directory: drcs_report
+            .as_ref()
+            .map(|_| derive_sidecar_path(output, "drcs")),
         drcs_report,
         ttml,
         archive,

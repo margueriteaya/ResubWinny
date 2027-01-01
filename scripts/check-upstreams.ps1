@@ -1,7 +1,8 @@
 param(
     [switch]$Online,
     [switch]$FailOnUpdate,
-    [switch]$RequireRuntime
+    [switch]$RequireRuntime,
+    [string]$LibmpvReceipt
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,6 +11,56 @@ $manifestPath = Join-Path $repositoryRoot 'third_party\versions.json'
 $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
 $dependencies = $manifest.dependencies
 $updatesAvailable = $false
+
+$hasReceipt = $PSBoundParameters.ContainsKey('LibmpvReceipt')
+$receipt = $null
+if ($hasReceipt) {
+    if ([string]::IsNullOrWhiteSpace($LibmpvReceipt)) {
+        throw '-LibmpvReceipt cannot be empty or whitespace.'
+    }
+    $resolvedReceiptPath = [IO.Path]::GetFullPath($LibmpvReceipt, (Get-Location).Path)
+    if (-not (Test-Path -LiteralPath $resolvedReceiptPath -PathType Leaf)) {
+        throw "libmpv receipt file does not exist: $resolvedReceiptPath"
+    }
+    $receipt = Get-Content -Raw -LiteralPath $resolvedReceiptPath | ConvertFrom-Json
+    if ($null -eq $receipt -or
+        ($receipt.schemaVersion -isnot [int] -and $receipt.schemaVersion -isnot [long]) -or
+        $receipt.schemaVersion -ne 1) {
+        throw "Unsupported libmpv SOURCE-RECEIPT schema: $($receipt.schemaVersion)"
+    }
+    if ($null -eq $receipt.binary -or $null -eq $receipt.provenance) {
+        throw 'libmpv SOURCE-RECEIPT.json is missing required sections (binary, provenance).'
+    }
+    if ($receipt.binary.dll -cne 'libmpv-2.dll' -or
+        $receipt.binary.importLibrary -cne 'libmpv.dll.a') {
+        throw 'libmpv receipt binary names must be libmpv-2.dll and libmpv.dll.a.'
+    }
+    if ([string]$receipt.binary.dllSha256 -cnotmatch '^[0-9A-F]{64}$' -or
+        [string]$receipt.binary.importLibrarySha256 -cnotmatch '^[0-9A-F]{64}$') {
+        throw 'libmpv receipt binary SHA-256 hashes must be 64-character uppercase hexadecimal strings.'
+    }
+
+    $libmpvPins = $dependencies.libmpvWindowsX86_64
+    if ($null -eq $libmpvPins) {
+        throw 'third_party/versions.json is missing dependencies.libmpvWindowsX86_64.'
+    }
+    foreach ($field in @('releaseTag', 'releaseTagCommit', 'buildRecipeCommit', 'toolchainBaseCommit', 'mpvCommit', 'ffmpegCommit')) {
+        $expectedField = switch ($field) {
+            'releaseTag' { 'buildTag' }
+            'toolchainBaseCommit' { 'toolchainCommit' }
+            default { $field }
+        }
+        $actualValue = [string]$receipt.provenance.$field
+        $expectedValue = [string]$libmpvPins.$expectedField
+        if ([string]::IsNullOrWhiteSpace($actualValue) -or [string]::IsNullOrWhiteSpace($expectedValue)) {
+            throw "libmpv receipt provenance $field or third_party/versions.json $expectedField is empty."
+        }
+        if ($actualValue -cne $expectedValue) {
+            throw "libmpv receipt provenance $field mismatch. Expected $expectedValue, found $actualValue."
+        }
+    }
+    Write-Host "[ok] libmpv receipt recipe pins match third_party/versions.json: $resolvedReceiptPath"
+}
 
 function Assert-Equal {
     param(
@@ -146,22 +197,30 @@ foreach ($name in @('libaribcaption', 'libaribtlv', 'zlib')) {
         $metadata.sourceContentSha256
 }
 
+$expectedDllHash = if ($hasReceipt) { [string]$receipt.binary.dllSha256 } else { [string]$dependencies.libmpvWindowsX86_64.dllSha256 }
+$expectedImportHash = if ($hasReceipt) { [string]$receipt.binary.importLibrarySha256 } else { [string]$dependencies.libmpvWindowsX86_64.importLibrarySha256 }
 $libmpvPath = Join-Path $repositoryRoot 'third_party\libmpv\windows-x86_64\libmpv-2.dll'
 if (-not (Test-Path -LiteralPath $libmpvPath -PathType Leaf)) {
     if ($RequireRuntime) {
+        if ($hasReceipt) {
+            throw 'Windows libmpv is not installed. Copy the candidate libmpv-2.dll and libmpv.dll.a matching the receipt into third_party/libmpv/windows-x86_64/ first.'
+        }
         throw 'Windows libmpv is not installed. Run scripts/setup-libmpv.ps1 first.'
     }
     Write-Host '[skip] Windows libmpv runtime is not installed; pinned metadata remains available.'
 } else {
     $libmpvHash = (Get-FileHash -LiteralPath $libmpvPath -Algorithm SHA256).Hash
-    Assert-Equal 'libmpv-2.dll SHA-256' $libmpvHash $dependencies.libmpvWindowsX86_64.dllSha256
+    Assert-Equal 'libmpv-2.dll SHA-256' $libmpvHash $expectedDllHash
 
     $importLibraryPath = Join-Path $repositoryRoot 'third_party\libmpv\windows-x86_64\libmpv.dll.a'
     if (-not (Test-Path -LiteralPath $importLibraryPath -PathType Leaf)) {
+        if ($hasReceipt) {
+            throw 'The libmpv DLL is installed without its candidate import library (libmpv.dll.a) matching the receipt.'
+        }
         throw 'The libmpv DLL is installed without its pinned import library.'
     }
     $importLibraryHash = (Get-FileHash -LiteralPath $importLibraryPath -Algorithm SHA256).Hash
-    Assert-Equal 'libmpv import library SHA-256' $importLibraryHash $dependencies.libmpvWindowsX86_64.importLibrarySha256
+    Assert-Equal 'libmpv import library SHA-256' $importLibraryHash $expectedImportHash
 }
 
 $fontPath = Join-Path $repositoryRoot 'third_party\rounded-mplus-1m-arib\rounded-mplus-1m-arib.ttf'

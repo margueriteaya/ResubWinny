@@ -5,3 +5,4 @@
 
 pub mod arib_symbols;
 pub mod caption_features;
+pub mod sidecar_path;

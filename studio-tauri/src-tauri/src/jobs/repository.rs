@@ -25,8 +25,7 @@ fn default_output_path_impl(
         .map(Path::to_path_buf)
         .or_else(|| source.parent().map(Path::to_path_buf))
         .ok_or("Could not resolve an output directory for the source.")?;
-    let mut output = directory.join(stem);
-    output.set_extension("ass");
+    let mut output = directory.join(format!("{}.ass", stem.to_string_lossy()));
     if paths_refer_to_same_location(source, &output)? {
         output = directory.join(format!("{}.captions.ass", stem.to_string_lossy()));
     }
@@ -328,17 +327,17 @@ pub fn write_artifacts(app: &AppHandle, job_id: &str, artifacts: &[ArtifactRecor
     }
 }
 
-pub fn record_completed_artifact(app: &AppHandle, job_id: Option<&str>, kind: &str, path: &str) {
-    let Some(job_id) = job_id else { return };
-    let Ok(manifest_path) = artifacts_path(app, job_id) else {
-        return;
-    };
-    let mut artifacts = fs::read(&manifest_path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Vec<ArtifactRecord>>(&bytes).ok())
-        .unwrap_or_default();
+fn apply_completed_artifact(artifacts: &mut Vec<ArtifactRecord>, kind: &str, path: &str) {
     if let Some(artifact) = artifacts.iter_mut().find(|artifact| artifact.path == path) {
         artifact.kind = kind.to_owned();
+        artifact.status = "completed".into();
+        artifact.temporary_path.clear();
+    } else if kind == "raw-evidence"
+        && let Some(artifact) = artifacts
+            .iter_mut()
+            .find(|artifact| artifact.kind == "raw-evidence" && artifact.status != "completed")
+    {
+        artifact.path = path.to_owned();
         artifact.status = "completed".into();
         artifact.temporary_path.clear();
     } else {
@@ -350,6 +349,18 @@ pub fn record_completed_artifact(app: &AppHandle, job_id: Option<&str>, kind: &s
             existed_before_start: false,
         });
     }
+}
+
+pub fn record_completed_artifact(app: &AppHandle, job_id: Option<&str>, kind: &str, path: &str) {
+    let Some(job_id) = job_id else { return };
+    let Ok(manifest_path) = artifacts_path(app, job_id) else {
+        return;
+    };
+    let mut artifacts = fs::read(&manifest_path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Vec<ArtifactRecord>>(&bytes).ok())
+        .unwrap_or_default();
+    apply_completed_artifact(&mut artifacts, kind, path);
     write_artifacts(app, job_id, &artifacts);
 }
 
@@ -401,8 +412,9 @@ fn reconciled_artifact_status(artifact: &ArtifactRecord, terminal_status: &str) 
 #[cfg(test)]
 mod tests {
     use super::{
-        default_output_path_impl, paths_refer_to_same_location, read_diagnostics_window,
-        read_recent_diagnostics, reconciled_artifact_status, source_checkpoint_identity,
+        apply_completed_artifact, default_output_path_impl, paths_refer_to_same_location,
+        read_diagnostics_window, read_recent_diagnostics, reconciled_artifact_status,
+        source_checkpoint_identity,
     };
     use crate::models::{ArtifactRecord, DiagnosticRecord};
     use std::{collections::BTreeMap, io::Write};
@@ -434,6 +446,46 @@ mod tests {
         let output = default_output_path_impl(source, None).expect("output path");
         assert_eq!(output, std::path::Path::new("recording.captions.ass"));
         assert!(!paths_refer_to_same_location(source, &output).expect("compare paths"));
+    }
+
+    #[test]
+    fn default_output_path_preserves_multi_dot_stem() {
+        let ts_source = std::path::Path::new("dir.dots").join("2026.11.25_NHK.ts");
+        let ts_output = default_output_path_impl(&ts_source, None).expect("ts output path");
+        assert_eq!(
+            ts_output,
+            std::path::Path::new("dir.dots").join("2026.11.25_NHK.ass")
+        );
+
+        let ass_source = std::path::Path::new("2026.11.25_NHK.ass");
+        let ass_output = default_output_path_impl(ass_source, None).expect("ass output path");
+        assert_eq!(
+            ass_output,
+            std::path::Path::new("2026.11.25_NHK.captions.ass")
+        );
+    }
+
+    #[test]
+    fn apply_completed_artifact_reconciles_raw_evidence_pes_to_mmtp_without_duplicate() {
+        let mut artifacts = vec![ArtifactRecord {
+            kind: "raw-evidence".into(),
+            path: "out/2026.11.25_NHK.caption.pes.jsonl".into(),
+            temporary_path: "out/2026.11.25_NHK.caption.pes.jsonl.part".into(),
+            status: "pending".into(),
+            existed_before_start: false,
+        }];
+
+        apply_completed_artifact(
+            &mut artifacts,
+            "raw-evidence",
+            "out/2026.11.25_NHK.caption.mmtp.jsonl",
+        );
+
+        assert_eq!(artifacts.len(), 1);
+        assert_eq!(artifacts[0].kind, "raw-evidence");
+        assert_eq!(artifacts[0].path, "out/2026.11.25_NHK.caption.mmtp.jsonl");
+        assert_eq!(artifacts[0].status, "completed");
+        assert!(artifacts[0].temporary_path.is_empty());
     }
 
     #[test]

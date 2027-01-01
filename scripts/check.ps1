@@ -1,13 +1,58 @@
 param(
     [switch]$SkipFrontend,
     [switch]$SkipFuzz,
-    [switch]$RequireLibmpvRuntime
+    [switch]$RequireLibmpvRuntime,
+    [string]$LibmpvReceipt
 )
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$hasLibmpvReceipt = $PSBoundParameters.ContainsKey('LibmpvReceipt')
+$resolvedLibmpvReceipt = $null
+if ($hasLibmpvReceipt) {
+    if ([string]::IsNullOrWhiteSpace($LibmpvReceipt)) {
+        throw '-LibmpvReceipt cannot be empty or whitespace.'
+    }
+    $resolvedLibmpvReceipt = [IO.Path]::GetFullPath($LibmpvReceipt, (Get-Location).Path)
+    if (-not (Test-Path -LiteralPath $resolvedLibmpvReceipt -PathType Leaf)) {
+        throw "libmpv receipt file does not exist: $resolvedLibmpvReceipt"
+    }
+}
+
 Push-Location $root
 try {
+    $nodeVersionFile = Join-Path $root '.node-version'
+    if (-not (Test-Path -LiteralPath $nodeVersionFile -PathType Leaf)) {
+        throw "Required Node.js version file is missing: $nodeVersionFile"
+    }
+    $expectedNodeSpec = (Get-Content -Raw -LiteralPath $nodeVersionFile).Trim()
+    if ($expectedNodeSpec -notmatch '^\d+$') {
+        throw "Invalid Node.js major version in .node-version: '$expectedNodeSpec'."
+    }
+    $expectedNodeMajor = [int]$expectedNodeSpec
+
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        throw "ResubWinny requires Node.js $expectedNodeMajor.x (pinned in .node-version), but 'node' was not found on PATH."
+    }
+
+    $previousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $rawNodeVersion = ((& node --version 2>&1) | Out-String).Trim()
+        $nodeExitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
+    if ($nodeExitCode -ne 0) {
+        throw "ResubWinny requires Node.js $expectedNodeMajor.x (pinned in .node-version). 'node --version' failed with exit code ${nodeExitCode}: $rawNodeVersion"
+    }
+    if ($rawNodeVersion -notmatch '^v?(\d+)(?:\.\d+\.\d+.*)?$') {
+        throw "ResubWinny requires Node.js $expectedNodeMajor.x (pinned in .node-version). Could not parse 'node --version' output: '$rawNodeVersion'."
+    }
+    $actualNodeMajor = [int]$Matches[1]
+    if ($actualNodeMajor -ne $expectedNodeMajor) {
+        throw "ResubWinny requires Node.js $expectedNodeMajor.x (pinned in .node-version). Found $rawNodeVersion."
+    }
     cargo fmt --check
     if ($LASTEXITCODE -ne 0) { throw 'Worker formatting check failed.' }
 
@@ -45,14 +90,17 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Fuzz target check failed.' }
     }
 
+    $upstreamArguments = @{}
     if ($RequireLibmpvRuntime) {
         if (-not $IsWindows) {
             throw '-RequireLibmpvRuntime is supported only on Windows.'
         }
-        ./scripts/check-upstreams.ps1 -RequireRuntime
-    } else {
-        ./scripts/check-upstreams.ps1
+        $upstreamArguments['RequireRuntime'] = $true
     }
+    if ($hasLibmpvReceipt) {
+        $upstreamArguments['LibmpvReceipt'] = $resolvedLibmpvReceipt
+    }
+    ./scripts/check-upstreams.ps1 @upstreamArguments
 
     ./scripts/generate-license-report.ps1 -Check
     if ($LASTEXITCODE -ne 0) { throw 'Dependency license inventory check failed.' }

@@ -140,20 +140,20 @@ pub(crate) fn write_drcs_asset(
     fs::create_dir_all(directory)?;
     let data_path = directory.join(format!("drcs-{key}.bin"));
     let info_path = directory.join(format!("drcs-{key}.json"));
-    fs::write(data_path, &glyph.pixels)?;
-    fs::write(
-        info_path,
-        serde_json::to_vec_pretty(&serde_json::json!({
-            "drcs_code": glyph.drcs_code,
-            "width": glyph.width,
-            "height": glyph.height,
-            "depth": glyph.depth,
-            "depth_bits": glyph.depth_bits,
-            "alternative_codepoint": glyph.alternative_codepoint,
-            "alternative_text": glyph.alternative_text,
-            "pixel_encoding": "libaribcaption raw pixels",
-        }))?,
-    )?;
+    let data_part = write_unique_part_file(&data_path, &glyph.pixels)?;
+    publish_file(&data_part, &data_path, true)?;
+    let info_bytes = serde_json::to_vec_pretty(&serde_json::json!({
+        "drcs_code": glyph.drcs_code,
+        "width": glyph.width,
+        "height": glyph.height,
+        "depth": glyph.depth,
+        "depth_bits": glyph.depth_bits,
+        "alternative_codepoint": glyph.alternative_codepoint,
+        "alternative_text": glyph.alternative_text,
+        "pixel_encoding": "libaribcaption raw pixels",
+    }))?;
+    let info_part = write_unique_part_file(&info_path, &info_bytes)?;
+    publish_file(&info_part, &info_path, true)?;
     Ok(true)
 }
 
@@ -190,7 +190,7 @@ pub(crate) fn write_b62_drcs_report(
     glyphs: &BTreeMap<String, B62DrcsReportGlyph>,
     overwrite: bool,
 ) -> io::Result<Option<PathBuf>> {
-    let report = output.with_extension("drcs.json");
+    let report = derive_sidecar_path(output, "drcs.json");
     if glyphs.is_empty() {
         return Ok(None);
     }
@@ -200,7 +200,7 @@ pub(crate) fn write_b62_drcs_report(
             "DRCS report already exists",
         ));
     }
-    let directory = output.with_extension("drcs");
+    let directory = derive_sidecar_path(output, "drcs");
     fs::create_dir_all(&directory)?;
     let records = glyphs
         .values()
@@ -210,9 +210,12 @@ pub(crate) fn write_b62_drcs_report(
             let extension = format.format_hint.unwrap_or("bin");
             let asset = directory.join(format!("b62-{digest}.{extension}"));
             if !asset.exists() {
-                let temporary = asset.with_extension(format!("{extension}.part"));
-                fs::write(&temporary, &glyph.resource.bytes)?;
-                publish_file(&temporary, &asset, false)?;
+                let temporary = write_unique_part_file(&asset, &glyph.resource.bytes)?;
+                match publish_file(&temporary, &asset, false) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                    Err(error) => return Err(error),
+                }
             }
             Ok(serde_json::json!({
                 "kind": "b62_font",
@@ -225,18 +228,15 @@ pub(crate) fn write_b62_drcs_report(
             }))
         })
         .collect::<io::Result<Vec<_>>>()?;
-    let temporary = report.with_extension("json.part");
-    fs::write(
-        &temporary,
-        serde_json::to_vec_pretty(&serde_json::json!({
-            "type": "arib_caption_drcs_report",
-            "version": 2,
-            "source": source,
-            "asset_directory": directory,
-            "glyph_count": records.len(),
-            "glyphs": records,
-        }))?,
-    )?;
+    let report_bytes = serde_json::to_vec_pretty(&serde_json::json!({
+        "type": "arib_caption_drcs_report",
+        "version": 2,
+        "source": source,
+        "asset_directory": directory,
+        "glyph_count": records.len(),
+        "glyphs": records,
+    }))?;
+    let temporary = write_unique_part_file(&report, &report_bytes)?;
     publish_file(&temporary, &report, overwrite)?;
     Ok(Some(report))
 }
@@ -251,14 +251,13 @@ pub(crate) fn write_drcs_report(
     if glyphs.is_empty() {
         return Ok(None);
     }
-    let report = output.with_extension("drcs.json");
+    let report = derive_sidecar_path(output, "drcs.json");
     if report.exists() && !overwrite {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
             "DRCS report already exists",
         ));
     }
-    let temporary = report.with_extension("json.part");
     let glyphs = glyphs
         .values()
         .map(|glyph| {
@@ -278,17 +277,15 @@ pub(crate) fn write_drcs_report(
             }
         })
         .collect::<Vec<_>>();
-    fs::write(
-        &temporary,
-        serde_json::to_vec_pretty(&serde_json::json!({
-            "type": "arib_caption_drcs_report",
-            "version": 1,
-            "source": source,
-            "asset_directory": directory,
-            "glyph_count": glyphs.len(),
-            "glyphs": glyphs,
-        }))?,
-    )?;
+    let report_bytes = serde_json::to_vec_pretty(&serde_json::json!({
+        "type": "arib_caption_drcs_report",
+        "version": 1,
+        "source": source,
+        "asset_directory": directory,
+        "glyph_count": glyphs.len(),
+        "glyphs": glyphs,
+    }))?;
+    let temporary = write_unique_part_file(&report, &report_bytes)?;
     publish_file(&temporary, &report, overwrite)?;
     Ok(Some(report))
 }
@@ -344,7 +341,7 @@ mod b62_report_tests {
         let directory = std::env::temp_dir().join(format!("arib-b62-empty-report-{stamp}"));
         fs::create_dir_all(&directory).expect("temporary directory");
         let output = directory.join("captions.ass");
-        let report = output.with_extension("drcs.json");
+        let report = derive_sidecar_path(&output, "drcs.json");
         fs::write(&report, b"previous report").expect("previous report");
 
         assert!(
@@ -354,5 +351,68 @@ mod b62_report_tests {
         );
         assert_eq!(fs::read(&report).unwrap(), b"previous report");
         fs::remove_dir_all(directory).expect("cleanup empty report");
+    }
+
+    #[test]
+    fn concurrent_b62_reports_sharing_assets_and_target_do_not_collide() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!("arib-b62-concurrent-{stamp}"));
+        fs::create_dir_all(&directory).expect("temporary directory");
+        let output = directory.join("captions.ass");
+        let bytes = b"wOF2\0\x01\0\0\0\0\0\x30\0\x01font".to_vec();
+        let digest = resource_sha256(&bytes);
+        let mapping_id = b62_drcs_mapping_key(&digest, 0xe000);
+        let mut glyphs = BTreeMap::new();
+        glyphs.insert(
+            mapping_id.clone(),
+            B62DrcsReportGlyph {
+                mapping_id,
+                source_codepoint: 0xe000,
+                resource: std::sync::Arc::new(TlvSubtitleResource {
+                    index: 1,
+                    data_type: 1,
+                    bytes: bytes.clone(),
+                }),
+            },
+        );
+
+        std::thread::scope(|scope| {
+            for _ in 0..6_usize {
+                let output_ref = &output;
+                let glyphs_ref = &glyphs;
+                scope.spawn(move || {
+                    for _ in 0..8_usize {
+                        write_b62_drcs_report(
+                            output_ref,
+                            Path::new("source.tlv"),
+                            glyphs_ref,
+                            true,
+                        )
+                        .expect("concurrent B62 report");
+                    }
+                });
+            }
+        });
+
+        let report_path = output.with_extension("drcs.json");
+        let parsed: serde_json::Value =
+            serde_json::from_slice(&fs::read(&report_path).expect("read report"))
+                .expect("valid report json");
+        assert_eq!(parsed["version"], 2);
+        let asset_dir = output.with_extension("drcs");
+        let has_dir_parts = fs::read_dir(&directory)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|entry| entry.file_name().to_string_lossy().ends_with(".part"));
+        let has_asset_parts = fs::read_dir(&asset_dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|entry| entry.file_name().to_string_lossy().ends_with(".part"));
+        assert!(!has_dir_parts);
+        assert!(!has_asset_parts);
+        fs::remove_dir_all(directory).expect("cleanup concurrent report");
     }
 }

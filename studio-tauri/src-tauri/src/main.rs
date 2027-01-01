@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod about;
 // Shared broadcast caption semantics live in their own crate so each item is
 // compiled once; re-export them under the paths the modules already use.
@@ -105,6 +107,7 @@ fn main() {
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 let state = app.state::<Arc<state::AppState>>();
+                export::shutdown_worker(state.inner());
                 preview::shutdown_preview(state.inner());
             }
         });

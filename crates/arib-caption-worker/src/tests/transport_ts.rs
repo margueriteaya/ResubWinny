@@ -298,7 +298,13 @@ fn actual_conflicts_stop_source_reads_and_preserve_existing_finals() {
         assert_eq!(conflict.formats, ["SRT"]);
         assert_eq!(fs::read_to_string(&output).unwrap(), "existing final");
         assert!(!output.with_extension("srt").exists());
-        assert!(!output.with_extension("ass.part").exists());
+        assert!(
+            !fs::read_dir(&directory)
+                .unwrap()
+                .filter_map(Result::ok)
+                .any(|entry| entry.file_name().to_string_lossy().ends_with(".part")),
+            "conflict .part leftover remained in test directory"
+        );
         assert!(
             reads.bytes < 32 * 1024 * 1024,
             "conflict read too far: {reads:?}"

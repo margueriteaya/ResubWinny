@@ -282,9 +282,7 @@ fn render_worker_main(
     let mut ready_sent = false;
     let mut decoder_mode = "auto-safe (requested; not yet reported)".to_owned();
     let mut next_aspect_probe = std::time::Instant::now();
-    let mut startup_frame_primed = false;
-    let mut startup_prime_attempts = 0_u8;
-    let mut next_startup_prime = std::time::Instant::now();
+    let mut startup_warmup = StartupWarmup::new();
     let render_started = std::time::Instant::now();
     while running {
         match receiver.recv_timeout(interval) {
@@ -369,36 +367,30 @@ fn render_worker_main(
             next_aspect_probe = std::time::Instant::now() + Duration::from_millis(500);
         }
         // A libmpv render client opened in the paused state may expose media
-        // metadata without decoding anything into the render target. Prime one
-        // frame after the source is ready so the preview opens on video while
-        // remaining paused and silent.
-        if !startup_frame_primed
-            && startup_prime_attempts < 20
-            && std::time::Instant::now() >= next_startup_prime
-            && player.duration_seconds().ok().flatten().is_some()
-        {
-            // Some broadcast recordings have audio/PES timestamps before the
-            // first video GOP. Seeking to the normalised zero therefore leaves
-            // a paused render client without a decodable video frame. A small
-            // bounded probe lands inside the first GOP while retaining paused
-            // startup; the UI can still seek to the exact requested position.
-            let prime_result = player
-                .command(&["seek", "1", "absolute+exact"])
-                .and_then(|_| player.command(&["frame-step"]));
-            match prime_result {
-                Ok(()) => {
-                    startup_frame_primed = true;
-                    caption_dirty = true;
+        // metadata without decoding anything into the render target. Attempt to
+        // decode at origin (`0s`) first so `0..1s` opening captions and `<1s`
+        // recordings are preserved; only fall back to small duration-clamped
+        // forward probes when `0s` yields no decoded video frame.
+        if let Some(action) = startup_warmup.poll(
+            std::time::Instant::now(),
+            player.duration_seconds().ok().flatten(),
+        ) {
+            let prime_result = match action {
+                WarmupAction::FrameStepAtOrigin => player.command(&["frame-step"]),
+                WarmupAction::SeekAndStep(target) => {
+                    let target_arg = format!("{target:.3}");
+                    player
+                        .command(&["seek", &target_arg, "absolute+exact"])
+                        .map(|()| {
+                            let _ = player.command(&["frame-step"]);
+                        })
                 }
-                Err(_) => {
-                    // Media metadata can become visible just before frame-step
-                    // is accepted. Priming is a paused-start convenience, not
-                    // a render failure: retry briefly and let the actual frame
-                    // and health checks decide whether this source is usable.
-                    startup_prime_attempts = startup_prime_attempts.saturating_add(1);
-                    next_startup_prime = std::time::Instant::now() + Duration::from_millis(100);
-                }
-            }
+            };
+            startup_warmup.record_action_result(
+                std::time::Instant::now(),
+                action,
+                prime_result.is_ok(),
+            );
         }
         if let Err(error) = output.bind(width, height) {
             if !ready_sent {
@@ -410,71 +402,80 @@ fn render_worker_main(
         }
         // SAFETY: this thread's WGL context is current and output owns a
         // complete texture-backed framebuffer in that context.
-        match unsafe { player.render_frame(output.framebuffer(), width, height, caption_dirty) } {
-            Ok(true) => {
-                if let Ok(mut stats) = stats.lock() {
-                    stats.frames_rendered = stats.frames_rendered.saturating_add(1);
+        match unsafe {
+            player.render_frame_checked(output.framebuffer(), width, height, caption_dirty)
+        } {
+            Ok(outcome) => {
+                if outcome.mpv_updated {
+                    startup_warmup.mark_frame_produced();
                 }
-                if output.bind(width, height).is_err() {
-                    record_render_error(&stats, "Could not restore the offscreen preview target.");
-                    break;
-                }
-                if let Some(caption) = caption.as_ref()
-                    && caption
-                        .draw(crate::windows_gl::fit_video_viewport(
-                            width,
-                            height,
-                            video_aspect,
-                        ))
-                        .is_err()
-                {
-                    record_render_error(&stats, "Could not blend the native caption texture.");
-                    break;
-                }
-                let readback = output.readback_frame();
-                let delivered_result = match (frame_pool.as_ref(), readback) {
-                    (_, Err(error)) => Err(error),
-                    (Some(frame_pool), Ok(Some(pixels))) => {
-                        frame_pool.write_rgba(&pixels, width, height)
+                if outcome.rendered {
+                    if let Ok(mut stats) = stats.lock() {
+                        stats.frames_rendered = stats.frames_rendered.saturating_add(1);
                     }
-                    (Some(_), Ok(None)) => Ok(false),
-                    (None, Ok(_)) => Ok(true),
-                };
-                let delivered = match delivered_result {
-                    Ok(delivered) => delivered,
-                    Err(error) => {
-                        if !ready_sent {
-                            let _ = ready.send(Err(error.clone()));
-                            ready_sent = true;
-                        }
-                        record_render_error(&stats, &error);
+                    if output.bind(width, height).is_err() {
+                        record_render_error(
+                            &stats,
+                            "Could not restore the offscreen preview target.",
+                        );
                         break;
                     }
-                };
-                // SAFETY: called after the rendered frame has entered the PBO
-                // delivery pipeline, with the WGL context still current.
-                unsafe { player.report_swap() };
-                #[cfg(test)]
-                if let Some(reply) = pending_capture.take() {
-                    let _ = reply.send(output.readback_now().map(|rgba| NativeRenderFrame {
-                        width,
-                        height,
-                        rgba,
-                    }));
+                    if let Some(caption) = caption.as_ref()
+                        && caption
+                            .draw(crate::windows_gl::fit_video_viewport(
+                                width,
+                                height,
+                                video_aspect,
+                            ))
+                            .is_err()
+                    {
+                        record_render_error(&stats, "Could not blend the native caption texture.");
+                        break;
+                    }
+                    let readback = output.readback_frame();
+                    let delivered_result = match (frame_pool.as_ref(), readback) {
+                        (_, Err(error)) => Err(error),
+                        (Some(frame_pool), Ok(Some(pixels))) => {
+                            frame_pool.write_rgba(&pixels, width, height)
+                        }
+                        (Some(_), Ok(None)) => Ok(false),
+                        (None, Ok(_)) => Ok(true),
+                    };
+                    let delivered = match delivered_result {
+                        Ok(delivered) => delivered,
+                        Err(error) => {
+                            if !ready_sent {
+                                let _ = ready.send(Err(error.clone()));
+                                ready_sent = true;
+                            }
+                            record_render_error(&stats, &error);
+                            break;
+                        }
+                    };
+                    // SAFETY: called after the rendered frame has entered the PBO
+                    // delivery pipeline, with the WGL context still current.
+                    unsafe { player.report_swap() };
+                    #[cfg(test)]
+                    if let Some(reply) = pending_capture.take() {
+                        let _ = reply.send(output.readback_now().map(|rgba| NativeRenderFrame {
+                            width,
+                            height,
+                            rgba,
+                        }));
+                    }
+                    if delivered && let Ok(mut stats) = stats.lock() {
+                        stats.frames_presented = stats.frames_presented.saturating_add(1);
+                    }
+                    if delivered && !ready_sent {
+                        let _ = ready.send(Ok(()));
+                        ready_sent = true;
+                    }
+                    // A paused source may not produce another mpv update. Keep
+                    // forcing the same composited frame until the PBO pipeline has
+                    // delivered it to the shared Canvas pool.
+                    caption_dirty = !delivered;
                 }
-                if delivered && let Ok(mut stats) = stats.lock() {
-                    stats.frames_presented = stats.frames_presented.saturating_add(1);
-                }
-                if delivered && !ready_sent {
-                    let _ = ready.send(Ok(()));
-                    ready_sent = true;
-                }
-                // A paused source may not produce another mpv update. Keep
-                // forcing the same composited frame until the PBO pipeline has
-                // delivered it to the shared Canvas pool.
-                caption_dirty = !delivered;
             }
-            Ok(false) => {}
             Err(error) => {
                 if !ready_sent {
                     let _ = ready.send(Err(error.clone()));
@@ -509,5 +510,345 @@ fn render_worker_main(
 fn record_render_error(stats: &Arc<Mutex<RenderWorkerStats>>, error: &str) {
     if let Ok(mut stats) = stats.lock() {
         stats.last_error = Some(error.into());
+    }
+}
+
+#[cfg(windows)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum WarmupAction {
+    FrameStepAtOrigin,
+    SeekAndStep(f64),
+}
+
+#[cfg(windows)]
+#[derive(Debug, Clone, PartialEq)]
+enum WarmupState {
+    WaitingForMedia,
+    WaitingOriginNatural {
+        deadline: std::time::Instant,
+        duration: f64,
+    },
+    OriginStepRetryWait {
+        retry_at: std::time::Instant,
+        retries_left: u8,
+        duration: f64,
+    },
+    WaitingOriginStep {
+        deadline: std::time::Instant,
+        duration: f64,
+    },
+    FallbackProbe {
+        targets: Vec<f64>,
+        next_index: usize,
+        next_attempt_at: std::time::Instant,
+        retries_left: u8,
+    },
+    WaitingFallbackFrame {
+        targets: Vec<f64>,
+        next_index: usize,
+        deadline: std::time::Instant,
+    },
+    Primed,
+    Exhausted,
+}
+
+#[cfg(windows)]
+fn fallback_probe_targets(duration_seconds: f64) -> Vec<f64> {
+    if !duration_seconds.is_finite() || duration_seconds <= 0.0 {
+        return Vec::new();
+    }
+    let max_seek = (duration_seconds - 0.02).max(duration_seconds * 0.5);
+    let mut targets: Vec<f64> = [0.1, 0.25, 0.5, 1.0]
+        .into_iter()
+        .filter(|&target| target > 0.0 && target <= max_seek && target < duration_seconds)
+        .collect();
+    if targets.is_empty() {
+        targets = [duration_seconds * 0.25, duration_seconds * 0.5]
+            .into_iter()
+            .filter(|&target| target > 0.0 && target < duration_seconds)
+            .collect();
+    }
+    targets
+}
+
+#[cfg(windows)]
+struct StartupWarmup {
+    state: WarmupState,
+}
+
+#[cfg(windows)]
+impl StartupWarmup {
+    fn new() -> Self {
+        Self {
+            state: WarmupState::WaitingForMedia,
+        }
+    }
+
+    fn mark_frame_produced(&mut self) {
+        self.state = WarmupState::Primed;
+    }
+
+    fn start_fallback(&mut self, now: std::time::Instant, duration: f64) -> Option<WarmupAction> {
+        let targets = fallback_probe_targets(duration);
+        let Some(&first) = targets.first() else {
+            self.state = WarmupState::Exhausted;
+            return None;
+        };
+        self.state = WarmupState::FallbackProbe {
+            targets,
+            next_index: 0,
+            next_attempt_at: now,
+            retries_left: 2,
+        };
+        Some(WarmupAction::SeekAndStep(first))
+    }
+
+    fn poll(&mut self, now: std::time::Instant, duration: Option<f64>) -> Option<WarmupAction> {
+        match &self.state {
+            WarmupState::WaitingForMedia => {
+                if let Some(duration) = duration {
+                    self.state = WarmupState::WaitingOriginNatural {
+                        deadline: now + Duration::from_millis(100),
+                        duration,
+                    };
+                }
+                None
+            }
+            WarmupState::WaitingOriginNatural { deadline, .. } => {
+                (now >= *deadline).then_some(WarmupAction::FrameStepAtOrigin)
+            }
+            WarmupState::OriginStepRetryWait { retry_at, .. } => {
+                (now >= *retry_at).then_some(WarmupAction::FrameStepAtOrigin)
+            }
+            WarmupState::WaitingOriginStep { deadline, duration } => {
+                if now >= *deadline {
+                    let duration = *duration;
+                    self.start_fallback(now, duration)
+                } else {
+                    None
+                }
+            }
+            WarmupState::FallbackProbe {
+                targets,
+                next_index,
+                next_attempt_at,
+                ..
+            } => {
+                if *next_index >= targets.len() {
+                    self.state = WarmupState::Exhausted;
+                    None
+                } else if now >= *next_attempt_at {
+                    Some(WarmupAction::SeekAndStep(targets[*next_index]))
+                } else {
+                    None
+                }
+            }
+            WarmupState::WaitingFallbackFrame {
+                targets,
+                next_index,
+                deadline,
+            } => {
+                if now >= *deadline {
+                    if *next_index < targets.len() {
+                        let targets = targets.clone();
+                        let next_index = *next_index;
+                        let target = targets[next_index];
+                        self.state = WarmupState::FallbackProbe {
+                            targets,
+                            next_index,
+                            next_attempt_at: now,
+                            retries_left: 2,
+                        };
+                        Some(WarmupAction::SeekAndStep(target))
+                    } else {
+                        self.state = WarmupState::Exhausted;
+                        None
+                    }
+                } else {
+                    None
+                }
+            }
+            WarmupState::Primed | WarmupState::Exhausted => None,
+        }
+    }
+
+    fn record_action_result(
+        &mut self,
+        now: std::time::Instant,
+        action: WarmupAction,
+        succeeded: bool,
+    ) {
+        match (&mut self.state, action) {
+            (WarmupState::Primed, _) | (WarmupState::Exhausted, _) => {}
+            (
+                WarmupState::WaitingOriginNatural { duration, .. },
+                WarmupAction::FrameStepAtOrigin,
+            ) => {
+                let duration = *duration;
+                if succeeded {
+                    self.state = WarmupState::WaitingOriginStep {
+                        deadline: now + Duration::from_millis(150),
+                        duration,
+                    };
+                } else {
+                    self.state = WarmupState::OriginStepRetryWait {
+                        retry_at: now + Duration::from_millis(100),
+                        retries_left: 2,
+                        duration,
+                    };
+                }
+            }
+            (
+                WarmupState::OriginStepRetryWait {
+                    retry_at,
+                    retries_left,
+                    duration,
+                },
+                WarmupAction::FrameStepAtOrigin,
+            ) => {
+                let duration = *duration;
+                if succeeded {
+                    self.state = WarmupState::WaitingOriginStep {
+                        deadline: now + Duration::from_millis(150),
+                        duration,
+                    };
+                } else if *retries_left > 0 {
+                    *retries_left -= 1;
+                    *retry_at = now + Duration::from_millis(100);
+                } else {
+                    let targets = fallback_probe_targets(duration);
+                    if targets.is_empty() {
+                        self.state = WarmupState::Exhausted;
+                    } else {
+                        self.state = WarmupState::FallbackProbe {
+                            targets,
+                            next_index: 0,
+                            next_attempt_at: now,
+                            retries_left: 2,
+                        };
+                    }
+                }
+            }
+            (
+                WarmupState::FallbackProbe {
+                    targets,
+                    next_index,
+                    next_attempt_at,
+                    retries_left,
+                },
+                WarmupAction::SeekAndStep(_),
+            ) => {
+                if succeeded {
+                    let targets = std::mem::take(targets);
+                    let next_index = *next_index + 1;
+                    self.state = WarmupState::WaitingFallbackFrame {
+                        targets,
+                        next_index,
+                        deadline: now + Duration::from_millis(150),
+                    };
+                } else if *retries_left > 0 {
+                    *retries_left -= 1;
+                    *next_attempt_at = now + Duration::from_millis(100);
+                } else if *next_index + 1 < targets.len() {
+                    *next_index += 1;
+                    *next_attempt_at = now;
+                    *retries_left = 2;
+                } else {
+                    self.state = WarmupState::Exhausted;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod warmup_tests {
+    use super::{StartupWarmup, WarmupAction, WarmupState, fallback_probe_targets};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn origin_frame_at_zero_skips_seek_and_frame_step() {
+        let mut warmup = StartupWarmup::new();
+        let t0 = Instant::now();
+        assert_eq!(warmup.poll(t0, Some(10.0)), None);
+        warmup.mark_frame_produced();
+        assert_eq!(warmup.state, WarmupState::Primed);
+        assert_eq!(warmup.poll(t0 + Duration::from_secs(1), Some(10.0)), None);
+    }
+
+    #[test]
+    fn origin_frame_step_preserves_zero_to_one_second_captions() {
+        let mut warmup = StartupWarmup::new();
+        let t0 = Instant::now();
+        assert_eq!(warmup.poll(t0, Some(10.0)), None);
+        let t1 = t0 + Duration::from_millis(100);
+        let action = warmup.poll(t1, Some(10.0));
+        assert_eq!(action, Some(WarmupAction::FrameStepAtOrigin));
+        warmup.record_action_result(t1, WarmupAction::FrameStepAtOrigin, true);
+        warmup.mark_frame_produced();
+        assert_eq!(warmup.state, WarmupState::Primed);
+        assert_eq!(warmup.poll(t1 + Duration::from_secs(1), Some(10.0)), None);
+    }
+
+    #[test]
+    fn fallback_probes_clamp_strictly_below_sub_second_duration() {
+        assert_eq!(fallback_probe_targets(0.6), vec![0.1, 0.25, 0.5]);
+        assert_eq!(fallback_probe_targets(0.2), vec![0.1]);
+        let very_short = fallback_probe_targets(0.08);
+        assert_eq!(very_short.len(), 2);
+        assert!(very_short.iter().all(|&t| t > 0.0 && t < 0.08));
+        assert!(fallback_probe_targets(0.0).is_empty());
+        assert!(fallback_probe_targets(f64::NAN).is_empty());
+    }
+
+    #[test]
+    fn fallback_stops_at_first_probe_that_renders_frame() {
+        let mut warmup = StartupWarmup::new();
+        let t0 = Instant::now();
+        assert_eq!(warmup.poll(t0, Some(10.0)), None);
+
+        let t1 = t0 + Duration::from_millis(100);
+        assert_eq!(
+            warmup.poll(t1, Some(10.0)),
+            Some(WarmupAction::FrameStepAtOrigin)
+        );
+        warmup.record_action_result(t1, WarmupAction::FrameStepAtOrigin, true);
+
+        let t2 = t1 + Duration::from_millis(150);
+        let first_probe = warmup.poll(t2, Some(10.0));
+        assert_eq!(first_probe, Some(WarmupAction::SeekAndStep(0.1)));
+        warmup.record_action_result(t2, WarmupAction::SeekAndStep(0.1), true);
+        warmup.mark_frame_produced();
+        assert_eq!(warmup.state, WarmupState::Primed);
+        assert_eq!(warmup.poll(t2 + Duration::from_secs(1), Some(10.0)), None);
+    }
+
+    #[test]
+    fn origin_frame_step_error_retries_before_fallback() {
+        let mut warmup = StartupWarmup::new();
+        let t0 = Instant::now();
+        assert_eq!(warmup.poll(t0, Some(0.5)), None);
+
+        let t1 = t0 + Duration::from_millis(100);
+        assert_eq!(
+            warmup.poll(t1, Some(0.5)),
+            Some(WarmupAction::FrameStepAtOrigin)
+        );
+        warmup.record_action_result(t1, WarmupAction::FrameStepAtOrigin, false);
+        assert_eq!(warmup.poll(t1 + Duration::from_millis(50), Some(0.5)), None);
+
+        let t2 = t1 + Duration::from_millis(100);
+        assert_eq!(
+            warmup.poll(t2, Some(0.5)),
+            Some(WarmupAction::FrameStepAtOrigin)
+        );
+        warmup.record_action_result(t2, WarmupAction::FrameStepAtOrigin, true);
+
+        let t3 = t2 + Duration::from_millis(150);
+        assert_eq!(
+            warmup.poll(t3, Some(0.5)),
+            Some(WarmupAction::SeekAndStep(0.1))
+        );
     }
 }

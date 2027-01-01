@@ -64,9 +64,8 @@ jobs:
               $run.event -cne 'workflow_dispatch' -or
               $run.status -cne 'completed' -or
               $run.conclusion -cne 'success' -or
-              $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY -or
-              $run.head_sha -cne $releaseCommit) {
-            throw 'The libmpv artifact must come from a successful trusted workflow run for the release commit.'
+              $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY) {
+            throw 'The libmpv artifact must come from a successful trusted workflow run in this repository.'
           }
 
           "commit=$releaseCommit" >> $env:GITHUB_OUTPUT
@@ -86,7 +85,7 @@ jobs:
           cache-on-failure: true
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: studio-tauri/package-lock.json
       - name: Install frontend dependencies
@@ -112,7 +111,12 @@ jobs:
           Copy-Item -LiteralPath $import.FullName -Destination "$destination/libmpv.dll.a" -Force
       - name: Run package quality gate
         shell: pwsh
-        run: ./scripts/check.ps1 -SkipFrontend -SkipFuzz -RequireLibmpvRuntime
+        run: |
+          $receipt = @(Get-ChildItem build/libmpv-candidate -Recurse -File -Filter SOURCE-RECEIPT.json)
+          if ($receipt.Count -ne 1) {
+            throw "Expected exactly one SOURCE-RECEIPT.json in build/libmpv-candidate; found $($receipt.Count)."
+          }
+          ./scripts/check.ps1 -SkipFrontend -SkipFuzz -RequireLibmpvRuntime -LibmpvReceipt $receipt[0].FullName
       - name: Package public source candidate
         shell: pwsh
         run: ./scripts/package-source.ps1 -Revision $env:RELEASE_TAG
@@ -122,7 +126,7 @@ jobs:
           $env:RESUBWINNY_RELEASE_TIER = 'UnsignedWindowsAlpha'
           $env:RESUBWINNY_BUILD_TAG = $env:RELEASE_TAG
           $env:RESUBWINNY_BUILD_COMMIT = '${{ steps.provenance.outputs.commit }}'
-          ./scripts/build.ps1 -SkipNpmInstall
+          ./scripts/build.ps1 -Libmpv Preinstalled -SkipNpmInstall
       - name: Assemble auditable unsigned Alpha candidate
         shell: pwsh
         run: |

@@ -2,8 +2,10 @@ param(
     [ValidateSet('Bundle', 'Executable')]
     [string]$Target = 'Bundle',
 
-    [ValidateSet('Bundled', 'External')]
+    [ValidateSet('Bundled', 'External', 'Preinstalled')]
     [string]$Libmpv = 'Bundled',
+
+    [string]$LibmpvReceipt,
 
     [switch]$Check,
     [switch]$SkipNpmInstall
@@ -11,6 +13,20 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$hasLibmpvReceipt = $PSBoundParameters.ContainsKey('LibmpvReceipt')
+$resolvedLibmpvReceipt = $null
+if ($hasLibmpvReceipt) {
+    if ([string]::IsNullOrWhiteSpace($LibmpvReceipt)) {
+        throw '-LibmpvReceipt cannot be empty or whitespace.'
+    }
+    if ($Libmpv -ne 'Preinstalled') {
+        throw '-LibmpvReceipt is only supported when -Libmpv Preinstalled is selected.'
+    }
+    $resolvedLibmpvReceipt = [IO.Path]::GetFullPath($LibmpvReceipt, (Get-Location).Path)
+    if (-not (Test-Path -LiteralPath $resolvedLibmpvReceipt -PathType Leaf)) {
+        throw "libmpv receipt file does not exist: $resolvedLibmpvReceipt"
+    }
+}
 
 function Invoke-Checked([string]$Label, [scriptblock]$Command) {
     Write-Host "`n==> $Label"
@@ -22,6 +38,39 @@ function Invoke-Checked([string]$Label, [scriptblock]$Command) {
 
 Push-Location $root
 try {
+    $nodeVersionFile = Join-Path $root '.node-version'
+    if (-not (Test-Path -LiteralPath $nodeVersionFile -PathType Leaf)) {
+        throw "Required Node.js version file is missing: $nodeVersionFile"
+    }
+    $expectedNodeSpec = (Get-Content -Raw -LiteralPath $nodeVersionFile).Trim()
+    if ($expectedNodeSpec -notmatch '^\d+$') {
+        throw "Invalid Node.js major version in .node-version: '$expectedNodeSpec'."
+    }
+    $expectedNodeMajor = [int]$expectedNodeSpec
+
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        throw "ResubWinny requires Node.js $expectedNodeMajor.x (pinned in .node-version), but 'node' was not found on PATH."
+    }
+
+    $previousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $rawNodeVersion = ((& node --version 2>&1) | Out-String).Trim()
+        $nodeExitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
+    if ($nodeExitCode -ne 0) {
+        throw "ResubWinny requires Node.js $expectedNodeMajor.x (pinned in .node-version). 'node --version' failed with exit code ${nodeExitCode}: $rawNodeVersion"
+    }
+    if ($rawNodeVersion -notmatch '^v?(\d+)(?:\.\d+\.\d+.*)?$') {
+        throw "ResubWinny requires Node.js $expectedNodeMajor.x (pinned in .node-version). Could not parse 'node --version' output: '$rawNodeVersion'."
+    }
+    $actualNodeMajor = [int]$Matches[1]
+    if ($actualNodeMajor -ne $expectedNodeMajor) {
+        throw "ResubWinny requires Node.js $expectedNodeMajor.x (pinned in .node-version). Found $rawNodeVersion."
+    }
+
     if (-not $env:RESUBWINNY_RELEASE_TIER) {
         $env:RESUBWINNY_RELEASE_TIER = 'Development'
     }
@@ -56,15 +105,37 @@ try {
         Write-Host "`n==> Install and verify the pinned Windows libmpv runtime"
         ./scripts/setup-libmpv.ps1
         $tauriArguments += @('--config', 'src-tauri/tauri.windows-libmpv.conf.json')
+    } elseif ($Libmpv -eq 'Preinstalled') {
+        if (-not $IsWindows) {
+            throw 'The preinstalled libmpv profile is currently available only on Windows. Use -Libmpv External on this platform.'
+        }
+
+        Write-Host "`n==> Verify preinstalled Windows libmpv runtime"
+        $libmpvDir = Join-Path $root 'third_party\libmpv\windows-x86_64'
+        $preinstalledDll = Join-Path $libmpvDir 'libmpv-2.dll'
+        $preinstalledImport = Join-Path $libmpvDir 'libmpv.dll.a'
+        if (-not (Test-Path -LiteralPath $preinstalledDll -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $preinstalledImport -PathType Leaf)) {
+            throw "Preinstalled libmpv files are missing from $libmpvDir. Expected libmpv-2.dll and libmpv.dll.a."
+        }
+        $tauriArguments += @('--config', 'src-tauri/tauri.windows-libmpv.conf.json')
     }
 
     if ($Check) {
         Write-Host "`n==> Run the quality gate"
-        if ($Libmpv -eq 'Bundled') {
-            ./scripts/check.ps1 -SkipFrontend -RequireLibmpvRuntime
-        } else {
-            ./scripts/check.ps1 -SkipFrontend
+        $checkArguments = @{
+            SkipFrontend = $true
         }
+        if ($Libmpv -in @('Bundled', 'Preinstalled')) {
+            $checkArguments['RequireLibmpvRuntime'] = $true
+        }
+        if ($hasLibmpvReceipt) {
+            $checkArguments['LibmpvReceipt'] = $resolvedLibmpvReceipt
+        }
+        ./scripts/check.ps1 @checkArguments
+    } elseif ($hasLibmpvReceipt) {
+        Write-Host "`n==> Validate preinstalled Windows libmpv against receipt"
+        ./scripts/check-upstreams.ps1 -RequireRuntime -LibmpvReceipt $resolvedLibmpvReceipt
     }
 
     # WiX derives the installed filename from each source basename and ignores
@@ -83,7 +154,11 @@ try {
             -Force
     }
 
-    $profile = if ($Libmpv -eq 'Bundled') { 'bundled libmpv' } else { 'external libmpv' }
+    $profile = switch ($Libmpv) {
+        'Bundled' { 'bundled libmpv' }
+        'Preinstalled' { 'preinstalled libmpv' }
+        default { 'external libmpv' }
+    }
     Invoke-Checked "Build ResubWinny ($Target, $profile)" {
         npm @tauriArguments
     }
@@ -99,6 +174,8 @@ try {
     }
     if ($Libmpv -eq 'Bundled') {
         Write-Warning 'This build contains the pinned development libmpv DLL. Do not publish it until the matching corresponding-source archive and receipt have passed the public-release gate.'
+    } elseif ($Libmpv -eq 'Preinstalled') {
+        Write-Host 'This build bundled the preinstalled Windows libmpv DLL from third_party/libmpv/windows-x86_64/.'
     } else {
         Write-Host 'This build does not distribute libmpv. Preview requires a compatible runtime supplied through RESUBWINNY_LIBMPV.'
     }

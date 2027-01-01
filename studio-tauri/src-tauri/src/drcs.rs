@@ -67,7 +67,7 @@ pub fn load_drcs_report(path: String) -> Result<Vec<DrcsGlyph>, String> {
     let report_path = if path.to_string_lossy().ends_with(".drcs.json") {
         path
     } else {
-        path.with_extension("drcs.json")
+        crate::export::derive_sidecar_path(&path, "drcs.json")
     };
     load_drcs_report_path(&report_path)
 }
@@ -92,7 +92,7 @@ fn load_drcs_report_path(report_path: &std::path::Path) -> Result<Vec<DrcsGlyph>
         .into_iter()
         .enumerate()
         .map(|(index, glyph)| {
-            let expected_directory = report_path.with_extension("");
+            let expected_directory = crate::export::derive_sidecar_path(report_path, "drcs");
             let requested = PathBuf::from(&glyph.asset);
             let asset = if glyph.mapping_id.is_some() {
                 requested
@@ -283,6 +283,51 @@ mod tests {
             Err(error) => error,
         };
         assert!(error.contains("outside its report directory"));
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn loads_drcs_report_from_multi_dot_extensionless_sidecar_path() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!("studio-drcs-multidot-{stamp}"));
+        let asset_directory = directory.join("2026.11.25_NHK.drcs");
+        std::fs::create_dir_all(&asset_directory).unwrap();
+        let asset = asset_directory.join("font.ttf");
+        std::fs::write(
+            &asset,
+            include_bytes!("../../../crates/arib-caption-worker/testdata/golden/b62-drcs-e080.ttf"),
+        )
+        .unwrap();
+        let id = format!("b62:sha256:{}:u+E080", "b".repeat(64));
+        let report = directory.join("2026.11.25_NHK.drcs.json");
+        std::fs::write(
+            &report,
+            serde_json::to_vec(&serde_json::json!({
+                "glyphs": [{
+                    "kind": "b62_font",
+                    "mapping_id": id,
+                    "source_codepoint": 0xe080,
+                    "resource_format": "truetype",
+                    "asset": asset,
+                    "alternative_text": ""
+                }]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let glyphs = super::load_drcs_report(
+            directory
+                .join("2026.11.25_NHK")
+                .to_string_lossy()
+                .into_owned(),
+        )
+        .unwrap();
+        assert_eq!(glyphs.len(), 1);
+        assert_eq!(glyphs[0].id, id);
         std::fs::remove_dir_all(directory).unwrap();
     }
 }

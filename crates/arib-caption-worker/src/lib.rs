@@ -34,6 +34,7 @@ mod transport;
 
 // Shared broadcast caption semantics live in their own crate so each item is
 // compiled once; re-export them under the paths the modules already use.
+pub(crate) use caption_semantics::sidecar_path::{derive_default_output_path, derive_sidecar_path};
 pub(crate) use caption_semantics::{arib_symbols, caption_features};
 
 pub(crate) use archive::*;

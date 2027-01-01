@@ -5,16 +5,15 @@ pub(crate) fn write_webvtt_from_ass(
     output: &Path,
     overwrite: bool,
 ) -> io::Result<Option<PathBuf>> {
-    let vtt = output.with_extension("vtt");
+    let vtt = derive_sidecar_path(output, "vtt");
     if vtt.exists() && !overwrite {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
             "WebVTT output already exists",
         ));
     }
-    let temporary = vtt.with_extension("vtt.part");
-    let mut writer = BufWriter::new(File::create(&temporary)?);
-    writeln!(writer, "WEBVTT\n")?;
+    let mut part = PartWriter::create(&vtt)?;
+    writeln!(part.writer_mut(), "WEBVTT\n")?;
     for line in std::io::BufRead::lines(BufReader::new(File::open(ass)?)) {
         let line = line?;
         let Some(body) = line.strip_prefix("Dialogue: ") else {
@@ -26,15 +25,14 @@ pub(crate) fn write_webvtt_from_ass(
         }
         let text = ass_to_webvtt_text(parts[9]);
         writeln!(
-            writer,
+            part.writer_mut(),
             "{} --> {}\n{}\n",
             ass_time_to_vtt(parts[1]),
             ass_time_to_vtt(parts[2]),
             text
         )?;
     }
-    writer.flush()?;
-    publish_file(&temporary, &vtt, overwrite)?;
+    part.publish(&vtt, overwrite)?;
     Ok(Some(vtt))
 }
 
@@ -43,15 +41,14 @@ pub(crate) fn write_srt_from_ass(
     output: &Path,
     overwrite: bool,
 ) -> io::Result<Option<PathBuf>> {
-    let srt = output.with_extension("srt");
+    let srt = derive_sidecar_path(output, "srt");
     if srt.exists() && !overwrite {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
             "SRT output already exists",
         ));
     }
-    let temporary = srt.with_extension("srt.part");
-    let mut writer = BufWriter::new(File::create(&temporary)?);
+    let mut part = PartWriter::create(&srt)?;
     let mut cue = 0_u64;
     for line in std::io::BufRead::lines(BufReader::new(File::open(ass)?)) {
         let line = line?;
@@ -68,14 +65,13 @@ pub(crate) fn write_srt_from_ass(
         }
         cue = cue.saturating_add(1);
         writeln!(
-            writer,
+            part.writer_mut(),
             "{cue}\n{} --> {}\n{text}\n",
             ass_time_to_srt(parts[1]),
             ass_time_to_srt(parts[2]),
         )?;
     }
-    writer.flush()?;
-    publish_file(&temporary, &srt, overwrite)?;
+    part.publish(&srt, overwrite)?;
     Ok(Some(srt))
 }
 

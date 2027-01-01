@@ -137,7 +137,7 @@ Worker 使用固定大小的流式缓冲和 64 位文件偏移。文件体积增
 当前 Alpha 的完整桌面验收平台是 Windows 11 x86-64。需要：
 
 - `rust-toolchain.toml` 固定的 Rust `1.97.1`，包括 Rustfmt 与 Clippy；
-- Node.js 22 LTS；
+- Node.js 24 LTS；
 - npm 10 或 11；
 - CMake；
 - Visual Studio 2022 Build Tools，包含 MSVC C/C++ 工具链和 Windows SDK；

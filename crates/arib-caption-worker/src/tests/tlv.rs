@@ -515,7 +515,6 @@ fn dumps_tlv_stpp_payloads_as_streamed_raw_jsonl() {
         let conflict_output = std::env::temp_dir().join(format!("{stem}-conflict.ass"));
         let conflict_srt = conflict_output.with_extension("srt");
         let conflict_webvtt = conflict_output.with_extension("vtt");
-        let conflict_part = conflict_output.with_extension("ass.part");
         fs::write(&conflict_output, "existing final must survive").expect("existing final");
         fs::write(&conflict_srt, "existing SRT must survive").expect("existing SRT");
         fs::write(&conflict_webvtt, "existing WebVTT must survive").expect("existing WebVTT");
@@ -556,7 +555,20 @@ fn dumps_tlv_stpp_payloads_as_streamed_raw_jsonl() {
             conflict_bytes_read < fs::metadata(&input_path).expect("input metadata").len(),
             "actual export conflict must stop before reading the full recording"
         );
-        assert!(!conflict_part.exists(), "conflict .part was retained");
+        let conflict_prefix = conflict_output
+            .file_name()
+            .expect("conflict output name")
+            .to_string_lossy()
+            .into_owned();
+        let has_conflict_part = fs::read_dir(std::env::temp_dir())
+            .expect("read temp dir")
+            .filter_map(Result::ok)
+            .any(|entry| {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                name.starts_with(&conflict_prefix) && name.ends_with(".part")
+            });
+        assert!(!has_conflict_part, "conflict .part was retained");
 
         fs::remove_file(input_path).expect("cleanup input");
         fs::remove_file(output_path).expect("cleanup output");

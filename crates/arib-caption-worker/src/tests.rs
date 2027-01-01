@@ -525,23 +525,197 @@ fn rejects_unrecognised_input() {
 mod b24_timeline;
 #[path = "tests/ttml.rs"]
 mod ttml;
+fn has_part_leftovers(dir: &Path) -> bool {
+    fs::read_dir(dir)
+        .expect("read test dir")
+        .filter_map(Result::ok)
+        .any(|entry| entry.file_name().to_string_lossy().ends_with(".part"))
+}
+
 #[test]
 fn overwrite_publishes_complete_replacement_without_leaving_backup() {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("clock")
         .as_nanos();
-    let output = std::env::temp_dir().join(format!("arib-ass-{stamp}.ass"));
-    let temporary = output.with_extension("ass.part");
+    let dir = std::env::temp_dir().join(format!("arib-ass-overwrite-{stamp}"));
+    fs::create_dir_all(&dir).expect("test dir");
+    let output = dir.join("captions.ass");
     fs::write(&output, "old").expect("old output");
-    fs::write(&temporary, "new").expect("new output");
+    let temporary = write_unique_part_file(&output, b"new").expect("temp part");
     publish_file(&temporary, &output, true).expect("replace output");
     assert_eq!(
         fs::read_to_string(&output).expect("published output"),
         "new"
     );
     assert!(!output.with_extension("ass.backup").exists());
-    fs::remove_file(output).expect("cleanup output");
+    assert!(!has_part_leftovers(&dir));
+    fs::remove_dir_all(dir).expect("cleanup dir");
+}
+
+#[test]
+fn publish_file_overwrites_even_when_stale_backup_files_exist() {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("arib-ass-stale-backup-{stamp}"));
+    fs::create_dir_all(&dir).expect("test dir");
+    let output = dir.join("captions.ass");
+    let ext_backup = output.with_extension("ass.backup");
+    let suffixed_backup = dir.join("captions.ass.backup");
+    fs::write(&output, "old").expect("old output");
+    fs::write(&ext_backup, "stale-1").expect("stale ext backup");
+    fs::write(&suffixed_backup, "stale-2").expect("stale suffixed backup");
+
+    let temporary = write_unique_part_file(&output, b"fresh").expect("temp part");
+    publish_file(&temporary, &output, true).expect("overwrite despite stale backups");
+
+    assert_eq!(fs::read(&output).expect("published"), b"fresh");
+    assert!(!has_part_leftovers(&dir));
+    fs::remove_dir_all(dir).expect("cleanup dir");
+}
+
+#[test]
+fn publish_file_refuses_overwrite_when_disabled_and_cleans_temporary() {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("arib-ass-no-overwrite-{stamp}"));
+    fs::create_dir_all(&dir).expect("test dir");
+    let output = dir.join("captions.ass");
+    fs::write(&output, b"original").expect("original output");
+    let temporary = write_unique_part_file(&output, b"replacement").expect("temp part");
+    assert!(temporary.exists());
+
+    let error = publish_file(&temporary, &output, false).expect_err("must refuse overwrite");
+    assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&output).expect("original intact"), b"original");
+    assert!(!temporary.exists(), "temporary file must be removed");
+    assert!(!has_part_leftovers(&dir));
+    fs::remove_dir_all(dir).expect("cleanup dir");
+}
+
+#[test]
+fn publish_file_cleans_temporary_on_error() {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("arib-ass-error-cleanup-{stamp}"));
+    fs::create_dir_all(&dir).expect("test dir");
+    let temporary = write_unique_part_file(&dir.join("captions.ass"), b"payload").expect("temp");
+    let missing_parent_target = dir.join("nonexistent-dir").join("captions.ass");
+
+    let error = publish_file(&temporary, &missing_parent_target, true)
+        .expect_err("must fail on missing dir");
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert!(!temporary.exists(), "temporary file must be cleaned up");
+    assert!(!has_part_leftovers(&dir));
+    fs::remove_dir_all(dir).expect("cleanup dir");
+}
+
+#[test]
+fn part_writer_cleans_up_temp_file_on_drop_without_publish() {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("arib-part-writer-drop-{stamp}"));
+    fs::create_dir_all(&dir).expect("test dir");
+    let target = dir.join("multi.dot.output.ass");
+    {
+        let mut part = PartWriter::create(&target).expect("create PartWriter");
+        assert!(part.path().exists());
+        assert!(
+            part.path()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("multi.dot.output.ass.")
+        );
+        writeln!(part.writer_mut(), "uncommitted line").expect("write");
+    }
+    assert!(!target.exists());
+    assert!(!has_part_leftovers(&dir));
+    fs::remove_dir_all(dir).expect("cleanup dir");
+}
+
+#[test]
+fn concurrent_unique_part_and_publish_file_do_not_collide() {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("arib-ass-concurrent-{stamp}"));
+    fs::create_dir_all(&dir).expect("test dir");
+    let shared_target = dir.join("shared.ass");
+
+    std::thread::scope(|scope| {
+        for thread_id in 0..8_usize {
+            let dir_ref = &dir;
+            let shared_ref = &shared_target;
+            scope.spawn(move || {
+                let sibling_target = dir_ref.join(format!("worker-{thread_id}.caption.pes.jsonl"));
+                for iter in 0..25_usize {
+                    let shared_payload = format!("shared-thread={thread_id};iter={iter}");
+                    let shared_part = write_unique_part_file(shared_ref, shared_payload.as_bytes())
+                        .expect("create shared part");
+                    publish_file(&shared_part, shared_ref, true).expect("publish shared");
+
+                    let (sibling_part, sibling_file) =
+                        create_unique_part_file(&sibling_target).expect("create sibling part");
+                    let mut writer = BufWriter::new(sibling_file);
+                    write!(writer, "sibling-thread={thread_id};iter={iter}")
+                        .expect("write sibling");
+                    finish_buf_writer(writer).expect("finish sibling writer");
+                    publish_file(&sibling_part, &sibling_target, true).expect("publish sibling");
+                }
+            });
+        }
+    });
+
+    let shared_content = fs::read_to_string(&shared_target).expect("read shared");
+    assert!(shared_content.starts_with("shared-thread="));
+    assert!(shared_content.contains(";iter="));
+    for thread_id in 0..8_usize {
+        let sibling_target = dir.join(format!("worker-{thread_id}.caption.pes.jsonl"));
+        assert_eq!(
+            fs::read_to_string(&sibling_target).expect("read sibling"),
+            format!("sibling-thread={thread_id};iter=24")
+        );
+    }
+    assert!(!has_part_leftovers(&dir));
+    fs::remove_dir_all(dir).expect("cleanup dir");
+}
+
+#[test]
+fn concurrent_write_ass_font_directory_does_not_collide() {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("arib-fonts-concurrent-{stamp}"));
+    fs::create_dir_all(&dir).expect("test dir");
+    let output = dir.join("captions.ass");
+
+    std::thread::scope(|scope| {
+        for _ in 0..4_usize {
+            let output_ref = &output;
+            scope.spawn(move || {
+                for _ in 0..5_usize {
+                    write_ass_font_directory(output_ref, true).expect("write font directory");
+                }
+            });
+        }
+    });
+
+    let font_dir = output.with_extension("fonts");
+    assert!(font_dir.join("rounded-mplus-1m-arib.ttf").exists());
+    assert!(font_dir.join("LICENSE.rounded-mplus-1m-arib.txt").exists());
+    assert!(!has_part_leftovers(&font_dir));
+    fs::remove_dir_all(dir).expect("cleanup dir");
 }
 
 #[test]
@@ -723,3 +897,348 @@ mod corpus;
 #[path = "tests/transport_ts.rs"]
 mod transport_ts;
 use transport_ts::{m2ts_from_ts_packets, private_pes_ttml_ts_fixture};
+
+fn mpeg2_crc32_bytes(data: &[u8]) -> [u8; 4] {
+    let mut crc = 0xffff_ffff_u32;
+    for byte in data {
+        crc ^= u32::from(*byte) << 24;
+        for _ in 0..8 {
+            crc = if crc & 0x8000_0000 != 0 {
+                (crc << 1) ^ 0x04c1_1db7
+            } else {
+                crc << 1
+            };
+        }
+    }
+    crc.to_be_bytes()
+}
+
+fn synthetic_b24_ts_fixture() -> Vec<u8> {
+    let mut pat_payload = vec![0x00];
+    pat_payload.extend(crate::synthetic::make_pat(1, 0x0100));
+
+    let pmt_head = [
+        0x02, 0xb0, 0x19, 0x00, 0x01, 0xc1, 0x00, 0x00, 0xe1, 0x01, 0xf0, 0x00, 0x06, 0xe1, 0x20,
+        0xf0, 0x07, 0x52, 0x01, 0x30, 0xfd, 0x02, 0x00, 0x08,
+    ];
+    let mut pmt_payload = vec![0x00];
+    pmt_payload.extend_from_slice(&pmt_head);
+    pmt_payload.extend_from_slice(&mpeg2_crc32_bytes(&pmt_head));
+
+    let b24_valid = [
+        0x80, 0xff, 0xf0, 0x04, 0x00, 0x00, 0x00, 0x4e, 0x3f, 0x00, 0x00, 0x4a, 0x1f, 0x20, 0x00,
+        0x00, 0x01, 0x0c, 0x1f, 0x20, 0x00, 0x00, 0x3f, 0x9b, 0x37, 0x20, 0x53, 0x9b, 0x31, 0x37,
+        0x30, 0x3b, 0x33, 0x30, 0x20, 0x5f, 0x9b, 0x36, 0x32, 0x30, 0x3b, 0x34, 0x38, 0x30, 0x20,
+        0x56, 0x1d, 0x61, 0x9b, 0x33, 0x36, 0x3b, 0x33, 0x36, 0x20, 0x57, 0x9b, 0x34, 0x20, 0x58,
+        0x9b, 0x32, 0x34, 0x20, 0x59, 0x8a, 0x87, 0x90, 0x20, 0x44, 0x90, 0x51, 0x9b, 0x31, 0x37,
+        0x30, 0x3b, 0x35, 0x30, 0x39, 0x20, 0x61, 0x7d, 0x7a, 0x21, 0x41, 0x4f, 0xf1,
+    ];
+    let pes1 = crate::synthetic::make_pes(0xbd, &b24_valid, Some(90_000));
+    let pes2 = crate::synthetic::make_pes(0xbd, &b24_valid, Some(270_000));
+
+    let mut ts = Vec::new();
+    ts.extend(crate::synthetic::make_ts_packet(0x0000, true, &pat_payload));
+    ts.extend(crate::synthetic::make_ts_packet(0x0100, true, &pmt_payload));
+    ts.extend(crate::synthetic::make_ts_packet(0x0120, true, &pes1));
+    ts.extend(crate::synthetic::make_ts_packet(0x0120, true, &pes2));
+    ts.extend(crate::synthetic::make_ts_packet(0x1fff, false, &[]));
+    ts
+}
+
+fn assert_no_truncated_2026_11_entries(dir: &Path) {
+    for entry in fs::read_dir(dir).expect("read output directory") {
+        let name = entry
+            .expect("directory entry")
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        assert!(
+            !name.starts_with("2026.11.") || name.starts_with("2026.11.25_NHK"),
+            "unexpected truncated sidecar entry: {name}"
+        );
+        assert!(
+            !name.ends_with(".part"),
+            "unexpected leftover .part file: {name}"
+        );
+    }
+}
+
+#[test]
+fn sidecar_b24_ts_conversion_preserves_multi_dot_extensionless_and_ass_outputs() {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("arib-sidecar-b24-{stamp}"));
+    fs::create_dir_all(&dir).expect("create temp dir");
+    let input = dir.join("sample.ts");
+    fs::write(&input, synthetic_b24_ts_fixture()).expect("write B24 TS fixture");
+
+    let output = dir.join("2026.11.25_NHK");
+    let options = ConversionOptions {
+        ttml: true,
+        srt: true,
+        webvtt: true,
+        archive: true,
+        raw: true,
+        preserve_position: false,
+        preserve_color: false,
+        preserve_ruby: false,
+        overwrite: true,
+        ..ConversionOptions::default()
+    };
+    let report =
+        convert_with_options_and_cancel(&input, &output, options.clone(), |_| {}, || false)
+            .expect("convert B24 TS to extensionless dotted path");
+    assert_eq!(report.ass.as_deref(), Some(output.as_path()));
+    assert_eq!(report.ttml, Some(dir.join("2026.11.25_NHK.ttml")));
+    assert_eq!(report.srt, Some(dir.join("2026.11.25_NHK.srt")));
+    assert_eq!(report.webvtt, Some(dir.join("2026.11.25_NHK.vtt")));
+    assert_eq!(
+        report.archive,
+        Some(dir.join("2026.11.25_NHK.caption.jsonl"))
+    );
+    assert_eq!(
+        report.raw,
+        Some(dir.join("2026.11.25_NHK.caption.pes.jsonl"))
+    );
+    assert_eq!(
+        report.font_directory,
+        Some(dir.join("2026.11.25_NHK.fonts"))
+    );
+    for expected in [
+        dir.join("2026.11.25_NHK"),
+        dir.join("2026.11.25_NHK.ttml"),
+        dir.join("2026.11.25_NHK.srt"),
+        dir.join("2026.11.25_NHK.vtt"),
+        dir.join("2026.11.25_NHK.caption.jsonl"),
+        dir.join("2026.11.25_NHK.caption.pes.jsonl"),
+        dir.join("2026.11.25_NHK.fonts"),
+    ] {
+        assert!(expected.exists(), "missing expected output {expected:?}");
+    }
+    assert_no_truncated_2026_11_entries(&dir);
+
+    let ass_output = dir.join("episode.01.ass");
+    let ass_report =
+        convert_with_options_and_cancel(&input, &ass_output, options, |_| {}, || false)
+            .expect("convert B24 TS to dotted .ass output");
+    assert_eq!(ass_report.ttml, Some(dir.join("episode.01.ttml")));
+    assert_eq!(ass_report.srt, Some(dir.join("episode.01.srt")));
+    assert_eq!(ass_report.webvtt, Some(dir.join("episode.01.vtt")));
+    assert_eq!(
+        ass_report.archive,
+        Some(dir.join("episode.01.caption.jsonl"))
+    );
+    assert_eq!(
+        ass_report.raw,
+        Some(dir.join("episode.01.caption.pes.jsonl"))
+    );
+    assert_eq!(
+        ass_report.font_directory,
+        Some(dir.join("episode.01.fonts"))
+    );
+
+    fs::remove_dir_all(&dir).expect("cleanup temp dir");
+}
+
+#[test]
+fn sidecar_tlv_conversion_preserves_multi_dot_extensionless_output_paths() {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("arib-sidecar-tlv-{stamp}"));
+    fs::create_dir_all(&dir).expect("create temp dir");
+    let input = dir.join("sample.tlv");
+
+    #[cfg(feature = "libaribtlv")]
+    {
+        let document = br#"<?xml version="1.0"?><tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="0s" end="1s">sidecar</p></div></body></tt>"#;
+        let mut source = crate::synthetic::make_b62_tlv_stream(document);
+        source.extend([0x7f, 0xff, 0, 0].repeat(2));
+        fs::write(&input, source).expect("write native TLV fixture");
+    }
+
+    #[cfg(not(feature = "libaribtlv"))]
+    {
+        let ttml = br#"<?xml version="1.0"?><tt><body><p begin="00:00:00.000" end="00:00:02.000">sidecar</p></body></tt>"#;
+        let presentation_ntp = 0x1234_5678_9abc_def0_u64;
+        let mut mpt_body = vec![0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+        mpt_body.extend(*b"stpp");
+        mpt_body.extend([0, 1, 0, 0x04, 0x5a]);
+        mpt_body.extend(15_u16.to_be_bytes());
+        mpt_body.extend([0, 1, 12]);
+        mpt_body.extend(1_u32.to_be_bytes());
+        mpt_body.extend(presentation_ntp.to_be_bytes());
+        let mut table = vec![0x20, 0x00];
+        table.extend((mpt_body.len() as u16).to_be_bytes());
+        table.extend(mpt_body);
+        let mut signal_message = vec![0x80, 0x00, 0x00];
+        signal_message.extend((table.len() as u16).to_be_bytes());
+        signal_message.extend(table);
+        let mut signal_mmtp = vec![0, 0x02, 0x04, 0x5a, 0, 0, 0, 0];
+        signal_mmtp.extend(1_u32.to_be_bytes());
+        signal_mmtp.extend([0, 0]);
+        signal_mmtp.extend(signal_message);
+
+        let mut closed_caption = vec![0, 0, 0, 0, 0];
+        closed_caption.extend((ttml.len() as u16).to_be_bytes());
+        closed_caption.extend(ttml);
+        let mut mfu = vec![0, 0, 0, 0];
+        mfu.extend(closed_caption);
+        let mut mpu = vec![0x20, 0];
+        mpu.extend(1_u32.to_be_bytes());
+        mpu.extend(mfu);
+        let mut mpu_payload = Vec::new();
+        mpu_payload.extend((mpu.len() as u16).to_be_bytes());
+        mpu_payload.extend(mpu);
+        let mut mpu_mmtp = vec![0, 0x00, 0x04, 0x5a, 0, 0, 0, 0];
+        mpu_mmtp.extend(2_u32.to_be_bytes());
+        mpu_mmtp.extend(mpu_payload);
+
+        let tlv_packet = |packet_type: u8, payload: Vec<u8>| {
+            let mut packet = vec![0x7f, packet_type];
+            packet.extend((payload.len() as u16).to_be_bytes());
+            packet.extend(payload);
+            packet
+        };
+        let mut source = Vec::new();
+        let mut signal_hcfb = vec![0, 0, 0x61];
+        signal_hcfb.extend(signal_mmtp);
+        source.extend(tlv_packet(0x03, signal_hcfb));
+        let mut mpu_hcfb = vec![0, 0, 0x61];
+        mpu_hcfb.extend(mpu_mmtp);
+        source.extend(tlv_packet(0x03, mpu_hcfb));
+        for packet_type in 0..2 {
+            source.extend(tlv_packet(packet_type, vec![0]));
+        }
+        fs::write(&input, source).expect("write bounded TLV fixture");
+    }
+
+    let output = dir.join("2026.11.25_NHK");
+    let options = ConversionOptions {
+        ttml: true,
+        srt: true,
+        webvtt: true,
+        archive: true,
+        raw: true,
+        preserve_position: false,
+        preserve_color: false,
+        preserve_ruby: false,
+        overwrite: true,
+        ..ConversionOptions::default()
+    };
+    let report = convert_with_options_and_cancel(&input, &output, options, |_| {}, || false)
+        .expect("convert TLV to extensionless dotted path");
+    assert_eq!(report.ass.as_deref(), Some(output.as_path()));
+    assert_eq!(report.ttml, Some(dir.join("2026.11.25_NHK.ttml")));
+    assert_eq!(report.srt, Some(dir.join("2026.11.25_NHK.srt")));
+    assert_eq!(report.webvtt, Some(dir.join("2026.11.25_NHK.vtt")));
+    assert_eq!(
+        report.archive,
+        Some(dir.join("2026.11.25_NHK.caption.jsonl"))
+    );
+    assert_eq!(
+        report.raw,
+        Some(dir.join("2026.11.25_NHK.caption.mmtp.jsonl"))
+    );
+    assert_eq!(
+        report.font_directory,
+        Some(dir.join("2026.11.25_NHK.fonts"))
+    );
+    for expected in [
+        dir.join("2026.11.25_NHK"),
+        dir.join("2026.11.25_NHK.ttml"),
+        dir.join("2026.11.25_NHK.srt"),
+        dir.join("2026.11.25_NHK.vtt"),
+        dir.join("2026.11.25_NHK.caption.jsonl"),
+        dir.join("2026.11.25_NHK.caption.mmtp.jsonl"),
+        dir.join("2026.11.25_NHK.fonts"),
+    ] {
+        assert!(expected.exists(), "missing expected output {expected:?}");
+    }
+    assert_no_truncated_2026_11_entries(&dir);
+
+    fs::remove_dir_all(&dir).expect("cleanup temp dir");
+}
+
+#[test]
+fn sidecar_drcs_reports_and_finalize_ass_outputs_preserve_multi_dot_names() {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("arib-sidecar-drcs-ass-{stamp}"));
+    fs::create_dir_all(&dir).expect("create temp dir");
+
+    let output = dir.join("2026.11.25_NHK");
+    fs::write(
+        &output,
+        "[Events]\nDialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,字幕\n",
+    )
+    .expect("write ASS fixture");
+    let options = ConversionOptions {
+        srt: true,
+        webvtt: true,
+        keep_ass: true,
+        preserve_gaiji: true,
+        ..ConversionOptions::default()
+    };
+    let (ass, font_dir, srt, webvtt) =
+        finalize_ass_outputs(&output, None, &options).expect("finalize ASS outputs");
+    assert_eq!(ass.as_deref(), Some(output.as_path()));
+    assert_eq!(font_dir, Some(dir.join("2026.11.25_NHK.fonts")));
+    assert_eq!(srt, Some(dir.join("2026.11.25_NHK.srt")));
+    assert_eq!(webvtt, Some(dir.join("2026.11.25_NHK.vtt")));
+
+    let drcs_dir = derive_sidecar_path(&output, "drcs");
+    let b24_glyph = native_b24::DrcsGlyph {
+        drcs_code: 0x2a7f,
+        width: 16,
+        height: 16,
+        depth: 4,
+        depth_bits: 2,
+        alternative_codepoint: 0,
+        md5: "hash".into(),
+        alternative_text: String::new(),
+        pixels: vec![0; 64],
+    };
+    let mut b24_glyphs = BTreeMap::new();
+    b24_glyphs.insert(drcs_asset_key(&b24_glyph), b24_glyph);
+    let b24_report = write_drcs_report(
+        &output,
+        Path::new("sample.ts"),
+        &drcs_dir,
+        &b24_glyphs,
+        true,
+    )
+    .expect("write B24 DRCS report")
+    .expect("B24 DRCS report path");
+    assert_eq!(b24_report, dir.join("2026.11.25_NHK.drcs.json"));
+
+    let font_bytes = b"wOF2\0\x01\0\0\0\0\0\x30\0\x01font".to_vec();
+    let digest = resource_sha256(&font_bytes);
+    let mapping_id = b62_drcs_mapping_key(&digest, 0xe000);
+    let mut b62_glyphs = BTreeMap::new();
+    b62_glyphs.insert(
+        mapping_id.clone(),
+        B62DrcsReportGlyph {
+            mapping_id,
+            source_codepoint: 0xe000,
+            resource: std::sync::Arc::new(TlvSubtitleResource {
+                index: 1,
+                data_type: 1,
+                bytes: font_bytes,
+            }),
+        },
+    );
+    let b62_report = write_b62_drcs_report(&output, Path::new("sample.tlv"), &b62_glyphs, true)
+        .expect("write B62 DRCS report")
+        .expect("B62 DRCS report path");
+    assert_eq!(b62_report, dir.join("2026.11.25_NHK.drcs.json"));
+    assert!(dir.join("2026.11.25_NHK.drcs").is_dir());
+
+    assert_no_truncated_2026_11_entries(&dir);
+    fs::remove_dir_all(&dir).expect("cleanup temp dir");
+}

@@ -47,6 +47,9 @@ $cargoRows = $cargoPackages |
     Sort-Object Name, Version
 
 $lockPath = Join-Path $root 'studio-tauri\package-lock.json'
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    throw "Node.js is required to parse $lockPath, but 'node' was not found on PATH."
+}
 $nodeScript = @'
 const fs = require('fs');
 const lock = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));

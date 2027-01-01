@@ -4,7 +4,7 @@ This file is generated from the committed Cargo and npm lock data by
 `scripts/generate-license-report.ps1`. It records package metadata for review;
 the dependency source distributions remain the authoritative license texts.
 
-Generated inventory: 462 Cargo packages and 91 npm packages.
+Generated inventory: 458 Cargo packages and 92 npm packages.
 
 ## Cargo
 
@@ -14,48 +14,49 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `aho-corasick` | `1.1.5` | Unlicense OR MIT | Desktop service |
 | `alloc-no-stdlib` | `3.0.0` | BSD-3-Clause | Desktop service |
 | `alloc-stdlib` | `0.3.0` | BSD-3-Clause | Desktop service |
-| `allocator-api2` | `0.2.21` | MIT OR Apache-2.0 | Desktop service |
+| `allocator-api2` | `0.2.22` | MIT OR Apache-2.0 | Desktop service |
 | `android_system_properties` | `0.1.6` | MIT OR Apache-2.0 | Desktop service |
-| `anyhow` | `1.0.104` | MIT OR Apache-2.0 | Desktop service |
-| `arbitrary` | `1.4.2` | MIT OR Apache-2.0 | Fuzz targets |
+| `anyhow` | `1.0.105` | MIT OR Apache-2.0 | Desktop service |
+| `arbitrary` | `1.5.0` | MIT OR Apache-2.0 | Fuzz targets |
 | `atk` | `0.18.2` | MIT | Desktop service |
 | `atk-sys` | `0.18.2` | MIT | Desktop service |
 | `atomic-waker` | `1.1.2` | Apache-2.0 OR MIT | Desktop service |
 | `autocfg` | `1.5.1` | Apache-2.0 OR MIT | Desktop service, Worker |
 | `base64` | `0.21.7` | MIT OR Apache-2.0 | Desktop service |
-| `base64` | `0.22.1` | MIT OR Apache-2.0 | Desktop service |
 | `base64` | `0.23.1` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
+| `bit-set` | `0.11.1` | Apache-2.0 OR MIT | Desktop service |
 | `bit-set` | `0.8.0` | Apache-2.0 OR MIT | Desktop service |
+| `bit-vec` | `0.10.2` | Apache-2.0 OR MIT | Desktop service |
 | `bit-vec` | `0.8.0` | Apache-2.0 OR MIT | Desktop service |
 | `bitflags` | `1.3.2` | MIT/Apache-2.0 | Desktop service |
-| `bitflags` | `2.13.1` | MIT OR Apache-2.0 | Desktop service, Worker |
+| `bitflags` | `2.13.2` | MIT OR Apache-2.0 | Desktop service, Worker |
 | `block-buffer` | `0.10.4` | MIT OR Apache-2.0 | Desktop service |
-| `block-buffer` | `0.12.1` | MIT OR Apache-2.0 | Fuzz targets, Worker |
+| `block-buffer` | `0.12.1` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `block2` | `0.6.2` | MIT | Desktop service |
-| `brotli` | `9.0.0` | BSD-3-Clause AND MIT | Desktop service |
-| `brotli-decompressor` | `6.0.1` | BSD-3-Clause/MIT | Desktop service |
+| `brotli` | `9.1.3` | BSD-3-Clause AND MIT | Desktop service |
+| `brotli-decompressor` | `6.4.1` | BSD-3-Clause/MIT | Desktop service |
 | `bs58` | `0.5.1` | MIT/Apache-2.0 | Desktop service |
-| `bumpalo` | `3.20.3` | MIT OR Apache-2.0 | Desktop service |
+| `bumpalo` | `3.20.4` | MIT OR Apache-2.0 | Desktop service |
 | `bytemuck` | `1.25.2` | Zlib OR Apache-2.0 OR MIT | Desktop service, Worker |
 | `byteorder` | `1.5.0` | Unlicense OR MIT | Desktop service |
 | `byteorder-lite` | `0.1.0` | Unlicense OR MIT | Worker |
-| `bytes` | `1.12.1` | MIT | Desktop service |
+| `bytes` | `1.12.2` | MIT | Desktop service |
 | `cairo-rs` | `0.18.5` | MIT | Desktop service |
 | `cairo-sys-rs` | `0.18.2` | MIT | Desktop service |
-| `camino` | `1.2.5` | MIT OR Apache-2.0 | Desktop service |
+| `camino` | `1.2.6` | MIT OR Apache-2.0 | Desktop service |
 | `cargo_metadata` | `0.19.2` | MIT | Desktop service |
 | `cargo_toml` | `1.0.1` | Apache-2.0 OR MIT | Desktop service |
 | `cargo-platform` | `0.1.9` | MIT OR Apache-2.0 | Desktop service |
-| `cc` | `1.4.4` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
+| `cc` | `1.12.0` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `cesu8` | `1.1.0` | Apache-2.0/MIT | Desktop service |
 | `cfb` | `0.14.0` | MIT | Desktop service |
 | `cfg-expr` | `0.15.8` | MIT OR Apache-2.0 | Desktop service |
-| `cfg-if` | `1.0.4` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
+| `cfg-if` | `1.0.5` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `chrono` | `0.4.45` | MIT OR Apache-2.0 | Desktop service |
 | `cmake` | `0.1.58` | MIT OR Apache-2.0 | Fuzz targets, Worker |
-| `combine` | `4.6.8` | MIT | Desktop service |
-| `const-oid` | `0.10.2` | Apache-2.0 OR MIT | Fuzz targets, Worker |
-| `cookie` | `0.18.2` | MIT OR Apache-2.0 | Desktop service |
+| `combine` | `4.6.9` | MIT | Desktop service |
+| `const-oid` | `0.10.3` | Apache-2.0 OR MIT | Desktop service, Fuzz targets, Worker |
+| `cookie` | `0.18.3` | MIT OR Apache-2.0 | Desktop service |
 | `core_detect` | `1.0.0` | MIT/Apache-2.0 | Fuzz targets, Worker |
 | `core_maths` | `0.1.1` | MIT | Desktop service |
 | `core-foundation` | `0.10.1` | MIT OR Apache-2.0 | Desktop service |
@@ -63,27 +64,25 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `core-graphics` | `0.25.0` | MIT OR Apache-2.0 | Desktop service |
 | `core-graphics-types` | `0.2.0` | MIT OR Apache-2.0 | Desktop service |
 | `cpufeatures` | `0.2.17` | MIT OR Apache-2.0 | Desktop service |
-| `cpufeatures` | `0.3.1` | MIT OR Apache-2.0 | Fuzz targets, Worker |
-| `crc32fast` | `1.5.1` | MIT OR Apache-2.0 | Desktop service, Worker |
-| `crossbeam-channel` | `0.5.16` | MIT OR Apache-2.0 | Desktop service |
-| `crossbeam-utils` | `0.8.22` | MIT OR Apache-2.0 | Desktop service |
+| `cpufeatures` | `0.3.1` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
+| `crc32fast` | `1.5.6` | MIT OR Apache-2.0 | Desktop service, Worker |
+| `crossbeam-channel` | `0.5.17` | MIT OR Apache-2.0 | Desktop service |
+| `crossbeam-utils` | `0.8.23` | MIT OR Apache-2.0 | Desktop service |
 | `crypto-common` | `0.1.7` | MIT OR Apache-2.0 | Desktop service |
-| `crypto-common` | `0.2.2` | MIT OR Apache-2.0 | Fuzz targets, Worker |
+| `crypto-common` | `0.2.2` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `cssparser` | `0.37.0` | MPL-2.0 | Desktop service |
+| `cssparser` | `0.38.0` | MPL-2.0 | Desktop service |
 | `cssparser-macros` | `0.7.1` | MPL-2.0 | Desktop service |
-| `ctor` | `1.0.13` | Apache-2.0 OR MIT | Desktop service |
-| `darling` | `0.23.0` | MIT | Desktop service |
-| `darling_core` | `0.23.0` | MIT | Desktop service |
-| `darling_macro` | `0.23.0` | MIT | Desktop service |
+| `ctor` | `1.0.14` | Apache-2.0 OR MIT | Desktop service |
+| `darling` | `0.24.1` | MIT | Desktop service |
+| `darling_core` | `0.24.1` | MIT | Desktop service |
+| `darling_macro` | `0.24.1` | MIT | Desktop service |
 | `dbus` | `0.9.12` | Apache-2.0/MIT | Desktop service |
-| `defmt` | `1.1.1` | MIT OR Apache-2.0 | Desktop service |
-| `defmt-macros` | `1.1.1` | MIT OR Apache-2.0 | Desktop service |
-| `defmt-parser` | `1.0.0` | MIT OR Apache-2.0 | Desktop service |
-| `deranged` | `0.5.8` | MIT OR Apache-2.0 | Desktop service |
+| `deranged` | `0.5.9` | MIT OR Apache-2.0 | Desktop service |
 | `derive_more` | `2.1.1` | MIT | Desktop service |
 | `derive_more-impl` | `2.1.1` | MIT | Desktop service |
 | `digest` | `0.10.7` | MIT OR Apache-2.0 | Desktop service |
-| `digest` | `0.11.3` | MIT OR Apache-2.0 | Fuzz targets, Worker |
+| `digest` | `0.11.3` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `dirs` | `7.0.0` | MIT OR Apache-2.0 | Desktop service |
 | `dirs-sys` | `0.5.0` | MIT OR Apache-2.0 | Desktop service |
 | `dispatch2` | `0.3.1` | Zlib OR Apache-2.0 OR MIT | Desktop service |
@@ -91,29 +90,30 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `dlopen2` | `0.8.2` | MIT | Desktop service |
 | `dlopen2_derive` | `0.4.3` | MIT | Desktop service |
 | `dom_query` | `0.28.0` | MIT | Desktop service |
+| `dom_query` | `0.30.0` | MIT | Desktop service |
 | `dpi` | `0.1.2` | Apache-2.0 AND MIT | Desktop service |
 | `dtoa` | `1.0.11` | MIT OR Apache-2.0 | Desktop service |
 | `dtoa-short` | `0.3.5` | MPL-2.0 | Desktop service |
 | `dunce` | `1.0.5` | CC0-1.0 OR MIT-0 OR Apache-2.0 | Desktop service |
 | `dyn-clone` | `1.0.20` | MIT OR Apache-2.0 | Desktop service |
 | `embed_plist` | `1.2.2` | MIT OR Apache-2.0 | Desktop service |
-| `embed-resource` | `3.0.11` | MIT | Desktop service |
-| `encoding_rs` | `0.8.41` | (Apache-2.0 OR MIT) AND BSD-3-Clause | Fuzz targets, Worker |
-| `equivalent` | `1.0.2` | Apache-2.0 OR MIT | Desktop service |
-| `erased-serde` | `0.4.10` | MIT OR Apache-2.0 | Desktop service |
+| `embed-resource` | `3.0.12` | MIT | Desktop service |
+| `encoding_rs` | `0.8.44` | (Apache-2.0 OR MIT) AND BSD-3-Clause | Fuzz targets, Worker |
+| `equivalent` | `1.0.3` | Apache-2.0 OR MIT | Desktop service |
+| `erased-serde` | `0.4.11` | MIT OR Apache-2.0 | Desktop service |
 | `fastrand` | `2.5.0` | Apache-2.0 OR MIT | Desktop service |
 | `fdeflate` | `0.3.7` | MIT OR Apache-2.0 | Desktop service, Worker |
 | `field-offset` | `0.3.6` | MIT OR Apache-2.0 | Desktop service |
-| `find-msvc-tools` | `0.1.11` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
-| `flate2` | `1.1.10` | MIT OR Apache-2.0 | Desktop service, Worker |
+| `find-msvc-tools` | `0.1.16` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
+| `flate2` | `1.1.11` | MIT OR Apache-2.0 | Desktop service, Worker |
 | `fnv` | `1.0.7` | Apache-2.0 / MIT | Desktop service |
 | `foldhash` | `0.1.5` | Zlib | Desktop service |
 | `foldhash` | `0.2.0` | Zlib | Desktop service |
-| `fontdue` | `0.9.4` | MIT OR Apache-2.0 OR Zlib | Desktop service |
+| `fontdue` | `0.9.5` | MIT OR Apache-2.0 OR Zlib | Desktop service |
 | `foreign-types` | `0.5.0` | MIT/Apache-2.0 | Desktop service |
 | `foreign-types-macros` | `0.2.4` | MIT/Apache-2.0 | Desktop service |
 | `foreign-types-shared` | `0.3.1` | MIT/Apache-2.0 | Desktop service |
-| `form_urlencoded` | `1.2.2` | MIT OR Apache-2.0 | Desktop service |
+| `form_urlencoded` | `1.2.3` | MIT OR Apache-2.0 | Desktop service |
 | `futures-channel` | `0.3.34` | MIT OR Apache-2.0 | Desktop service |
 | `futures-core` | `0.3.34` | MIT OR Apache-2.0 | Desktop service |
 | `futures-executor` | `0.3.34` | MIT OR Apache-2.0 | Desktop service |
@@ -130,7 +130,6 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `gdkx11` | `0.18.2` | MIT | Desktop service |
 | `gdkx11-sys` | `0.18.2` | MIT | Desktop service |
 | `generic-array` | `0.14.7` | MIT | Desktop service |
-| `getrandom` | `0.2.17` | MIT OR Apache-2.0 | Desktop service |
 | `getrandom` | `0.3.4` | MIT OR Apache-2.0 | Desktop service |
 | `getrandom` | `0.4.3` | MIT OR Apache-2.0 | Desktop service, Fuzz targets |
 | `gio` | `0.18.4` | MIT | Desktop service |
@@ -145,77 +144,83 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `gtk3-macros` | `0.18.2` | MIT | Desktop service |
 | `hashbrown` | `0.12.3` | MIT OR Apache-2.0 | Desktop service |
 | `hashbrown` | `0.15.5` | MIT OR Apache-2.0 | Desktop service |
-| `hashbrown` | `0.17.1` | MIT OR Apache-2.0 | Desktop service |
+| `hashbrown` | `0.17.2` | MIT OR Apache-2.0 | Desktop service |
 | `heck` | `0.4.1` | MIT OR Apache-2.0 | Desktop service |
 | `heck` | `0.5.0` | MIT OR Apache-2.0 | Desktop service |
 | `hex` | `0.4.3` | MIT OR Apache-2.0 | Desktop service |
 | `html5ever` | `0.39.0` | MIT OR Apache-2.0 | Desktop service |
+| `html5ever` | `0.40.1` | MIT OR Apache-2.0 | Desktop service |
 | `http` | `1.5.0` | MIT OR Apache-2.0 | Desktop service |
 | `http-body` | `1.1.0` | MIT | Desktop service |
 | `http-body-util` | `0.1.5` | MIT | Desktop service |
 | `httparse` | `1.10.1` | MIT OR Apache-2.0 | Desktop service |
-| `hybrid-array` | `0.4.15` | MIT OR Apache-2.0 | Fuzz targets, Worker |
-| `hyper` | `1.11.1` | MIT | Desktop service |
-| `hyper-util` | `0.1.20` | MIT | Desktop service |
+| `hybrid-array` | `0.4.15` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
+| `hyper` | `1.13.0` | MIT | Desktop service |
+| `hyper-util` | `0.1.21` | MIT | Desktop service |
 | `iana-time-zone` | `0.1.65` | MIT OR Apache-2.0 | Desktop service |
 | `iana-time-zone-haiku` | `0.1.2` | MIT OR Apache-2.0 | Desktop service |
-| `ico` | `0.5.0` | MIT | Desktop service |
-| `icu_collections` | `2.3.0` | Unicode-3.0 | Desktop service |
-| `icu_locale_core` | `2.3.0` | Unicode-3.0 | Desktop service |
-| `icu_normalizer` | `2.3.0` | Unicode-3.0 | Desktop service |
-| `icu_normalizer_data` | `2.3.0` | Unicode-3.0 | Desktop service |
-| `icu_properties` | `2.3.0` | Unicode-3.0 | Desktop service |
-| `icu_properties_data` | `2.3.0` | Unicode-3.0 | Desktop service |
-| `icu_provider` | `2.3.1` | Unicode-3.0 | Desktop service |
+| `ico` | `0.6.0` | MIT | Desktop service |
+| `icu_collections` | `2.4.0` | Unicode-3.0 | Desktop service |
+| `icu_locale_core` | `2.4.0` | Unicode-3.0 | Desktop service |
+| `icu_normalizer` | `2.4.0` | Unicode-3.0 | Desktop service |
+| `icu_normalizer_data` | `2.4.0` | Unicode-3.0 | Desktop service |
+| `icu_properties` | `2.4.0` | Unicode-3.0 | Desktop service |
+| `icu_properties_data` | `2.4.0` | Unicode-3.0 | Desktop service |
+| `icu_provider` | `2.4.0` | Unicode-3.0 | Desktop service |
 | `ident_case` | `1.0.1` | MIT/Apache-2.0 | Desktop service |
 | `idna` | `1.1.0` | MIT OR Apache-2.0 | Desktop service |
 | `idna_adapter` | `1.2.2` | Apache-2.0 OR MIT | Desktop service |
 | `image` | `0.25.10` | MIT OR Apache-2.0 | Worker |
 | `indexmap` | `1.9.3` | Apache-2.0 OR MIT | Desktop service |
-| `indexmap` | `2.14.1` | Apache-2.0 OR MIT | Desktop service |
+| `indexmap` | `2.14.2` | Apache-2.0 OR MIT | Desktop service |
 | `infer` | `0.22.0` | MIT | Desktop service |
-| `ipnet` | `2.12.1` | MIT OR Apache-2.0 | Desktop service |
-| `itoa` | `1.0.18` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
+| `ipnet` | `2.12.3` | MIT OR Apache-2.0 | Desktop service |
+| `itoa` | `1.0.19` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `javascriptcore-rs` | `1.1.2` | MIT | Desktop service |
 | `javascriptcore-rs-sys` | `1.1.1` | MIT | Desktop service |
-| `jiff` | `0.2.35` | Unlicense OR MIT | Desktop service |
-| `jiff-core` | `0.1.0` | Unlicense OR MIT | Desktop service |
-| `jiff-static` | `0.2.35` | Unlicense OR MIT | Desktop service |
-| `jiff-tzdb` | `0.1.8` | Unlicense OR MIT | Desktop service |
+| `jiff` | `0.2.46` | Unlicense OR MIT | Desktop service |
+| `jiff` | `1.0.3` | Unlicense OR MIT | Desktop service |
+| `jiff-core` | `0.1.8` | Unlicense OR MIT | Desktop service |
+| `jiff-core` | `1.0.2` | Unlicense OR MIT | Desktop service |
+| `jiff-static` | `0.2.46` | Unlicense OR MIT | Desktop service |
+| `jiff-static` | `1.0.3` | Unlicense OR MIT | Desktop service |
+| `jiff-tzdb` | `0.1.10` | Unlicense OR MIT | Desktop service |
+| `jiff-tzdb` | `1.0.0` | Unlicense OR MIT | Desktop service |
 | `jiff-tzdb-platform` | `0.1.3` | Unlicense OR MIT | Desktop service |
+| `jiff-tzdb-platform` | `1.0.0` | Unlicense OR MIT | Desktop service |
 | `jni` | `0.21.1` | MIT/Apache-2.0 | Desktop service |
 | `jni-sys` | `0.3.1` | MIT OR Apache-2.0 | Desktop service |
 | `jni-sys` | `0.4.1` | MIT OR Apache-2.0 | Desktop service |
 | `jni-sys-macros` | `0.4.1` | MIT OR Apache-2.0 | Desktop service |
 | `jobserver` | `0.1.35` | MIT OR Apache-2.0 | Fuzz targets |
-| `js-sys` | `0.3.104` | MIT OR Apache-2.0 | Desktop service |
+| `js-sys` | `0.3.107` | MIT OR Apache-2.0 | Desktop service |
 | `json-patch` | `4.2.0` | MIT/Apache-2.0 | Desktop service |
 | `jsonptr` | `0.7.1` | MIT OR Apache-2.0 | Desktop service |
 | `keyboard-types` | `0.8.3` | MIT OR Apache-2.0 | Desktop service |
 | `libappindicator` | `0.9.0` | Apache-2.0 OR MIT | Desktop service |
 | `libappindicator-sys` | `0.9.0` | Apache-2.0 OR MIT | Desktop service |
-| `libc` | `0.2.189` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
+| `libc` | `0.2.191` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `libdbus-sys` | `0.2.7` | Apache-2.0/MIT | Desktop service |
 | `libfuzzer-sys` | `0.4.13` | (MIT OR Apache-2.0) AND NCSA | Fuzz targets |
 | `libloading` | `0.7.4` | ISC | Desktop service |
-| `libloading` | `0.9.0` | ISC | Desktop service |
+| `libloading` | `0.9.1` | ISC | Desktop service |
 | `libm` | `0.2.16` | MIT | Desktop service |
-| `libredox` | `0.1.21` | MIT | Desktop service |
+| `libredox` | `0.1.25` | MIT | Desktop service |
+| `link-section` | `0.19.4` | Apache-2.0 OR MIT | Desktop service |
 | `litemap` | `0.8.3` | Unicode-3.0 | Desktop service |
 | `lock_api` | `0.4.14` | MIT OR Apache-2.0 | Desktop service |
-| `log` | `0.4.34` | MIT OR Apache-2.0 | Desktop service |
+| `log` | `0.4.35` | MIT OR Apache-2.0 | Desktop service |
 | `markup5ever` | `0.39.0` | MIT OR Apache-2.0 | Desktop service |
+| `markup5ever` | `0.40.0` | MIT OR Apache-2.0 | Desktop service |
 | `memchr` | `2.8.3` | Unlicense OR MIT | Desktop service, Fuzz targets, Worker |
 | `memoffset` | `0.9.1` | MIT | Desktop service |
-| `mime` | `0.3.17` | MIT OR Apache-2.0 | Desktop service |
+| `mime` | `0.3.18` | MIT OR Apache-2.0 | Desktop service |
 | `miniz_oxide` | `0.8.9` | MIT OR Zlib OR Apache-2.0 | Desktop service, Worker |
 | `miniz_oxide` | `0.9.1` | MIT OR Zlib OR Apache-2.0 | Desktop service, Worker |
-| `mio` | `1.2.2` | MIT | Desktop service |
+| `mio` | `1.2.5` | MIT | Desktop service |
 | `moxcms` | `0.8.1` | BSD-3-Clause OR Apache-2.0 | Worker |
 | `muda` | `0.20.0` | Apache-2.0 OR MIT | Desktop service |
-| `multiversion` | `0.9.0` | MIT OR Apache-2.0 | Fuzz targets, Worker |
 | `multiversion_no_op` | `1.0.0` | Apache-2.0 OR MIT | Fuzz targets, Worker |
-| `multiversion-macros` | `0.9.0` | MIT OR Apache-2.0 | Fuzz targets, Worker |
 | `ndk` | `0.9.0` | MIT OR Apache-2.0 | Desktop service |
 | `ndk-context` | `0.1.1` | MIT OR Apache-2.0 | Desktop service |
 | `ndk-sys` | `0.6.0+11769913` | MIT OR Apache-2.0 | Desktop service |
@@ -224,7 +229,7 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `num_enum_derive` | `0.7.6` | BSD-3-Clause OR MIT OR Apache-2.0 | Desktop service |
 | `num-conv` | `0.2.2` | MIT OR Apache-2.0 | Desktop service |
 | `num-traits` | `0.2.19` | MIT OR Apache-2.0 | Desktop service, Worker |
-| `objc2` | `0.6.4` | MIT | Desktop service |
+| `objc2` | `0.6.5` | MIT | Desktop service |
 | `objc2-app-kit` | `0.3.2` | Zlib OR Apache-2.0 OR MIT | Desktop service |
 | `objc2-cloud-kit` | `0.3.2` | Zlib OR Apache-2.0 OR MIT | Desktop service |
 | `objc2-core-data` | `0.3.2` | Zlib OR Apache-2.0 OR MIT | Desktop service |
@@ -249,19 +254,24 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `parking_lot_core` | `0.9.12` | MIT OR Apache-2.0 | Desktop service |
 | `percent-encoding` | `2.3.2` | MIT OR Apache-2.0 | Desktop service |
 | `phf` | `0.13.1` | MIT | Desktop service |
+| `phf` | `0.14.0` | MIT | Desktop service |
 | `phf_codegen` | `0.13.1` | MIT | Desktop service |
+| `phf_codegen` | `0.14.0` | MIT | Desktop service |
 | `phf_generator` | `0.13.1` | MIT | Desktop service |
+| `phf_generator` | `0.14.0` | MIT | Desktop service |
 | `phf_macros` | `0.13.1` | MIT | Desktop service |
+| `phf_macros` | `0.14.0` | MIT | Desktop service |
 | `phf_shared` | `0.13.1` | MIT | Desktop service |
-| `pin-project-lite` | `0.2.17` | Apache-2.0 OR MIT | Desktop service |
+| `phf_shared` | `0.14.0` | MIT | Desktop service |
+| `pin-project-lite` | `0.2.18` | Apache-2.0 OR MIT | Desktop service |
 | `pkg-config` | `0.3.34` | MIT OR Apache-2.0 | Desktop service |
-| `plist` | `1.10.0` | MIT | Desktop service |
+| `plist` | `1.10.5` | MIT | Desktop service |
 | `png` | `0.17.16` | MIT OR Apache-2.0 | Desktop service |
 | `png` | `0.18.1` | MIT OR Apache-2.0 | Desktop service, Worker |
 | `portable-atomic` | `1.15.0` | Apache-2.0 OR MIT | Desktop service |
-| `portable-atomic-util` | `0.2.7` | Apache-2.0 OR MIT | Desktop service |
+| `portable-atomic-util` | `0.2.8` | Apache-2.0 OR MIT | Desktop service |
 | `potential_utf` | `0.1.6` | Unicode-3.0 | Desktop service |
-| `powerfmt` | `0.2.0` | MIT OR Apache-2.0 | Desktop service |
+| `powerfmt` | `0.2.1` | MIT OR Apache-2.0 | Desktop service |
 | `precomputed-hash` | `0.1.1` | MIT | Desktop service |
 | `proc-macro-crate` | `1.3.1` | MIT OR Apache-2.0 | Desktop service |
 | `proc-macro-crate` | `2.0.2` | MIT OR Apache-2.0 | Desktop service |
@@ -270,105 +280,109 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `proc-macro-error-attr` | `1.0.4` | MIT OR Apache-2.0 | Desktop service |
 | `proc-macro2` | `1.0.107` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `pxfm` | `0.1.30` | BSD-3-Clause OR Apache-2.0 | Worker |
-| `quick-xml` | `0.41.0` | MIT | Desktop service |
+| `quick-xml` | `0.42.0` | MIT | Desktop service |
 | `quote` | `1.0.47` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `r-efi` | `5.3.0` | MIT OR Apache-2.0 OR LGPL-2.1-or-later | Desktop service |
 | `r-efi` | `6.0.0` | MIT OR Apache-2.0 OR LGPL-2.1-or-later | Desktop service, Fuzz targets |
 | `raw-window-handle` | `0.6.2` | MIT OR Apache-2.0 OR Zlib | Desktop service |
 | `redox_syscall` | `0.5.18` | MIT | Desktop service |
-| `redox_users` | `0.5.2` | MIT | Desktop service |
+| `redox_users` | `0.5.3` | MIT | Desktop service |
 | `ref-cast` | `1.0.27` | MIT OR Apache-2.0 | Desktop service |
 | `ref-cast-impl` | `1.0.27` | MIT OR Apache-2.0 | Desktop service |
-| `regex` | `1.13.1` | MIT OR Apache-2.0 | Desktop service |
-| `regex-automata` | `0.4.18` | MIT OR Apache-2.0 | Desktop service |
-| `regex-syntax` | `0.8.11` | MIT OR Apache-2.0 | Desktop service |
-| `reqwest` | `0.13.4` | MIT OR Apache-2.0 | Desktop service |
-| `rfd` | `0.16.0` | MIT | Desktop service |
-| `roxmltree` | `0.21.1` | MIT OR Apache-2.0 | Fuzz targets, Worker |
+| `regex` | `1.13.2` | MIT OR Apache-2.0 | Desktop service |
+| `regex-automata` | `0.4.19` | MIT OR Apache-2.0 | Desktop service |
+| `regex-syntax` | `0.8.12` | MIT OR Apache-2.0 | Desktop service |
+| `reqwest` | `0.13.5` | MIT OR Apache-2.0 | Desktop service |
+| `rfd` | `0.17.2` | MIT | Desktop service |
+| `roxmltree` | `0.21.2` | MIT OR Apache-2.0 | Fuzz targets, Worker |
 | `rustc_version` | `0.4.1` | MIT OR Apache-2.0 | Desktop service |
 | `rustc-hash` | `2.1.3` | Apache-2.0 OR MIT | Desktop service |
 | `rustversion` | `1.0.23` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `same-file` | `1.0.6` | Unlicense/MIT | Desktop service |
 | `schemars` | `0.8.22` | MIT | Desktop service |
 | `schemars` | `0.9.0` | MIT | Desktop service |
-| `schemars` | `1.2.2` | MIT | Desktop service |
+| `schemars` | `1.2.3` | MIT | Desktop service |
 | `schemars_derive` | `0.8.22` | MIT | Desktop service |
 | `scopeguard` | `1.2.0` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `selectors` | `0.38.0` | MPL-2.0 | Desktop service |
+| `selectors` | `0.41.0` | MPL-2.0 | Desktop service |
 | `semver` | `1.0.28` | MIT OR Apache-2.0 | Desktop service |
 | `serde` | `1.0.229` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `serde_core` | `1.0.229` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `serde_derive` | `1.0.229` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `serde_derive_internals` | `0.29.1` | MIT OR Apache-2.0 | Desktop service |
-| `serde_json` | `1.0.151` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
+| `serde_json` | `1.0.154` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `serde_repr` | `0.1.21` | MIT OR Apache-2.0 | Desktop service |
 | `serde_spanned` | `0.6.9` | MIT OR Apache-2.0 | Desktop service |
-| `serde_spanned` | `1.1.1` | MIT OR Apache-2.0 | Desktop service |
-| `serde_with` | `3.22.0` | MIT OR Apache-2.0 | Desktop service |
-| `serde_with_macros` | `3.22.0` | MIT OR Apache-2.0 | Desktop service |
+| `serde_spanned` | `1.1.3` | MIT OR Apache-2.0 | Desktop service |
+| `serde_with` | `3.25.0` | MIT OR Apache-2.0 | Desktop service |
+| `serde_with_macros` | `3.25.0` | MIT OR Apache-2.0 | Desktop service |
 | `serde-untagged` | `0.1.9` | MIT OR Apache-2.0 | Desktop service |
 | `serialize-to-javascript` | `0.1.2` | MIT OR Apache-2.0 | Desktop service |
 | `serialize-to-javascript-impl` | `0.1.2` | MIT OR Apache-2.0 | Desktop service |
 | `servo_arc` | `0.4.3` | MIT OR Apache-2.0 | Desktop service |
+| `servo_arc` | `0.5.0` | MIT OR Apache-2.0 | Desktop service |
 | `sha2` | `0.10.9` | MIT OR Apache-2.0 | Desktop service |
-| `sha2` | `0.11.0` | MIT OR Apache-2.0 | Fuzz targets, Worker |
+| `sha2` | `0.11.2` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `shlex` | `2.0.1` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `simd-adler32` | `0.3.10` | MIT | Desktop service, Worker |
 | `simdutf8` | `0.1.5` | MIT OR Apache-2.0 | Fuzz targets, Worker |
-| `siphasher` | `1.0.3` | MIT/Apache-2.0 | Desktop service |
+| `siphasher` | `1.0.4` | MIT OR Apache-2.0 | Desktop service |
 | `slab` | `0.4.12` | MIT | Desktop service |
-| `smallvec` | `1.15.2` | MIT OR Apache-2.0 | Desktop service |
+| `smallvec` | `1.16.6` | MIT OR Apache-2.0 | Desktop service |
 | `socket2` | `0.6.5` | MIT OR Apache-2.0 | Desktop service |
 | `softbuffer` | `0.4.8` | MIT OR Apache-2.0 | Desktop service |
 | `soup3` | `0.5.0` | MIT | Desktop service |
 | `soup3-sys` | `0.5.0` | MIT | Desktop service |
 | `stable_deref_trait` | `1.2.1` | MIT OR Apache-2.0 | Desktop service |
+| `static_vcruntime` | `3.0.0` | MIT OR Apache-2.0 OR Zlib | Desktop service |
+| `string_cache` | `0.11.0` | MIT OR Apache-2.0 | Desktop service |
 | `string_cache` | `0.9.0` | MIT OR Apache-2.0 | Desktop service |
+| `string_cache_codegen` | `0.11.2` | MIT OR Apache-2.0 | Desktop service |
 | `string_cache_codegen` | `0.6.1` | MIT OR Apache-2.0 | Desktop service |
 | `strsim` | `0.11.1` | MIT | Desktop service |
-| `swift-rs` | `1.0.8` | MIT OR Apache-2.0 | Desktop service |
+| `swift-rs` | `1.0.9` | MIT OR Apache-2.0 | Desktop service |
 | `syn` | `1.0.109` | MIT OR Apache-2.0 | Desktop service |
 | `syn` | `2.0.119` | MIT OR Apache-2.0 | Desktop service |
-| `syn` | `3.0.4` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
+| `syn` | `3.0.10` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `sync_wrapper` | `1.0.2` | Apache-2.0 | Desktop service |
-| `synstructure` | `0.13.2` | MIT | Desktop service |
+| `synstructure` | `0.14.0` | MIT | Desktop service |
 | `system-deps` | `6.2.2` | MIT OR Apache-2.0 | Desktop service |
-| `tao` | `0.37.1` | Apache-2.0 | Desktop service |
+| `tao` | `0.37.3` | Apache-2.0 | Desktop service |
 | `tao-macros` | `0.1.4` | MIT OR Apache-2.0 | Desktop service |
 | `target-lexicon` | `0.12.16` | Apache-2.0 WITH LLVM-exception | Desktop service |
-| `tauri` | `2.12.0` | Apache-2.0 OR MIT | Desktop service |
-| `tauri-build` | `2.7.0` | Apache-2.0 OR MIT | Desktop service |
-| `tauri-codegen` | `2.7.0` | Apache-2.0 OR MIT | Desktop service |
-| `tauri-macros` | `2.7.0` | Apache-2.0 OR MIT | Desktop service |
-| `tauri-plugin` | `2.7.0` | Apache-2.0 OR MIT | Desktop service |
-| `tauri-plugin-dialog` | `2.7.3` | Apache-2.0 OR MIT | Desktop service |
-| `tauri-plugin-fs` | `2.6.0` | Apache-2.0 OR MIT | Desktop service |
-| `tauri-runtime` | `2.12.0` | Apache-2.0 OR MIT | Desktop service |
-| `tauri-runtime-wry` | `2.12.0` | Apache-2.0 OR MIT | Desktop service |
-| `tauri-utils` | `2.10.0` | Apache-2.0 OR MIT | Desktop service |
-| `tauri-winres` | `0.3.6` | MIT | Desktop service |
+| `tauri` | `2.12.7` | Apache-2.0 OR MIT | Desktop service |
+| `tauri-build` | `2.7.6` | Apache-2.0 OR MIT | Desktop service |
+| `tauri-codegen` | `2.7.6` | Apache-2.0 OR MIT | Desktop service |
+| `tauri-macros` | `2.7.6` | Apache-2.0 OR MIT | Desktop service |
+| `tauri-plugin` | `2.7.4` | Apache-2.0 OR MIT | Desktop service |
+| `tauri-plugin-dialog` | `2.8.4` | Apache-2.0 OR MIT | Desktop service |
+| `tauri-plugin-fs` | `2.7.1` | Apache-2.0 OR MIT | Desktop service |
+| `tauri-runtime` | `2.12.4` | Apache-2.0 OR MIT | Desktop service |
+| `tauri-runtime-wry` | `2.12.5` | Apache-2.0 OR MIT | Desktop service |
+| `tauri-utils` | `2.10.4` | Apache-2.0 OR MIT | Desktop service |
+| `tauri-winres` | `0.3.7` | MIT | Desktop service |
 | `tendril` | `0.5.1` | MIT OR Apache-2.0 | Desktop service |
 | `thiserror` | `1.0.69` | MIT OR Apache-2.0 | Desktop service |
-| `thiserror` | `2.0.20` | MIT OR Apache-2.0 | Desktop service |
+| `thiserror` | `2.0.21` | MIT OR Apache-2.0 | Desktop service |
 | `thiserror-impl` | `1.0.69` | MIT OR Apache-2.0 | Desktop service |
-| `thiserror-impl` | `2.0.20` | MIT OR Apache-2.0 | Desktop service |
+| `thiserror-impl` | `2.0.21` | MIT OR Apache-2.0 | Desktop service |
 | `time` | `0.3.55` | MIT OR Apache-2.0 | Desktop service |
 | `time-core` | `0.1.9` | MIT OR Apache-2.0 | Desktop service |
 | `time-macros` | `0.2.32` | MIT OR Apache-2.0 | Desktop service |
-| `tinystr` | `0.8.4` | Unicode-3.0 | Desktop service |
-| `tinyvec` | `1.12.0` | Zlib OR Apache-2.0 OR MIT | Desktop service |
-| `tinyvec_macros` | `0.1.1` | MIT OR Apache-2.0 OR Zlib | Desktop service |
-| `tokio` | `1.53.1` | MIT | Desktop service |
-| `tokio-util` | `0.7.19` | MIT | Desktop service |
+| `tinystr` | `0.8.5` | Unicode-3.0 | Desktop service |
+| `tinyvec` | `1.13.3` | Zlib OR Apache-2.0 OR MIT | Desktop service |
+| `tokio` | `1.54.1` | MIT | Desktop service |
+| `tokio-util` | `0.7.20` | MIT | Desktop service |
 | `toml` | `0.8.2` | MIT OR Apache-2.0 | Desktop service |
-| `toml` | `1.1.4+spec-1.1.0` | MIT OR Apache-2.0 | Desktop service |
+| `toml` | `1.2.3+spec-1.1.0` | MIT OR Apache-2.0 | Desktop service |
 | `toml_datetime` | `0.6.3` | MIT OR Apache-2.0 | Desktop service |
-| `toml_datetime` | `1.1.1+spec-1.1.0` | MIT OR Apache-2.0 | Desktop service |
+| `toml_datetime` | `1.1.3+spec-1.1.0` | MIT OR Apache-2.0 | Desktop service |
 | `toml_edit` | `0.19.15` | MIT OR Apache-2.0 | Desktop service |
 | `toml_edit` | `0.20.2` | MIT OR Apache-2.0 | Desktop service |
-| `toml_edit` | `0.25.13+spec-1.1.0` | MIT OR Apache-2.0 | Desktop service |
-| `toml_parser` | `1.1.3+spec-1.1.0` | MIT OR Apache-2.0 | Desktop service |
-| `toml_writer` | `1.1.2+spec-1.1.0` | MIT OR Apache-2.0 | Desktop service |
+| `toml_edit` | `0.25.21+spec-1.1.0` | MIT OR Apache-2.0 | Desktop service |
+| `toml_parser` | `1.1.7+spec-1.1.0` | MIT OR Apache-2.0 | Desktop service |
+| `toml_writer` | `1.2.0+spec-1.1.0` | MIT OR Apache-2.0 | Desktop service |
 | `tower` | `0.5.3` | MIT | Desktop service |
 | `tower-http` | `0.6.11` | MIT | Desktop service |
 | `tower-layer` | `0.3.3` | MIT | Desktop service |
@@ -380,28 +394,30 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `ttf-parser` | `0.25.1` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
 | `typeid` | `1.0.3` | MIT OR Apache-2.0 | Desktop service |
 | `typenum` | `1.20.1` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
-| `unicode-ident` | `1.0.24` | (MIT OR Apache-2.0) AND Unicode-3.0 | Desktop service, Fuzz targets, Worker |
+| `unicode-ident` | `1.0.27` | (MIT OR Apache-2.0) AND Unicode-3.0 | Desktop service, Fuzz targets, Worker |
 | `unicode-segmentation` | `1.13.3` | MIT OR Apache-2.0 | Desktop service, Fuzz targets, Worker |
-| `url` | `2.5.8` | MIT OR Apache-2.0 | Desktop service |
+| `url` | `2.5.9` | MIT OR Apache-2.0 | Desktop service |
 | `urlpattern` | `0.6.0` | MIT | Desktop service |
-| `utf8_iter` | `1.0.4` | Apache-2.0 OR MIT | Desktop service |
-| `uuid` | `1.26.0` | Apache-2.0 OR MIT | Desktop service |
+| `utf_types` | `1.0.0` | Apache-2.0 OR MIT | Desktop service |
+| `utf8_iter` | `1.1.0` | Apache-2.0 OR MIT | Desktop service |
+| `uuid` | `1.29.3` | Apache-2.0 OR MIT | Desktop service |
 | `version_check` | `0.9.5` | MIT/Apache-2.0 | Desktop service |
 | `version-compare` | `0.2.1` | MIT | Desktop service |
 | `vswhom` | `0.1.0` | MIT | Desktop service |
 | `vswhom-sys` | `0.1.3` | MIT | Desktop service |
-| `walkdir` | `2.5.0` | Unlicense/MIT | Desktop service |
-| `want` | `0.3.1` | MIT | Desktop service |
+| `walkdir` | `2.5.1` | Unlicense/MIT | Desktop service |
+| `want` | `0.3.2` | MIT | Desktop service |
 | `wasi` | `0.11.1+wasi-snapshot-preview1` | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | Desktop service |
 | `wasip2` | `1.0.4+wasi-0.2.12` | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | Desktop service |
-| `wasm-bindgen` | `0.2.127` | MIT OR Apache-2.0 | Desktop service |
-| `wasm-bindgen-futures` | `0.4.77` | MIT OR Apache-2.0 | Desktop service |
-| `wasm-bindgen-macro` | `0.2.127` | MIT OR Apache-2.0 | Desktop service |
-| `wasm-bindgen-macro-support` | `0.2.127` | MIT OR Apache-2.0 | Desktop service |
-| `wasm-bindgen-shared` | `0.2.127` | MIT OR Apache-2.0 | Desktop service |
+| `wasm-bindgen` | `0.2.130` | MIT OR Apache-2.0 | Desktop service |
+| `wasm-bindgen-futures` | `0.4.80` | MIT OR Apache-2.0 | Desktop service |
+| `wasm-bindgen-macro` | `0.2.130` | MIT OR Apache-2.0 | Desktop service |
+| `wasm-bindgen-macro-support` | `0.2.130` | MIT OR Apache-2.0 | Desktop service |
+| `wasm-bindgen-shared` | `0.2.130` | MIT OR Apache-2.0 | Desktop service |
 | `wasm-streams` | `0.5.0` | MIT OR Apache-2.0 | Desktop service |
 | `web_atoms` | `0.2.6` | MIT OR Apache-2.0 | Desktop service |
-| `web-sys` | `0.3.104` | MIT OR Apache-2.0 | Desktop service |
+| `web_atoms` | `0.3.0` | MIT OR Apache-2.0 | Desktop service |
+| `web-sys` | `0.3.107` | MIT OR Apache-2.0 | Desktop service |
 | `web-time` | `1.1.0` | MIT OR Apache-2.0 | Desktop service |
 | `webkit2gtk` | `2.0.2` | MIT | Desktop service |
 | `webkit2gtk-sys` | `2.0.2` | MIT | Desktop service |
@@ -415,28 +431,12 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `window-vibrancy` | `0.8.1` | Apache-2.0 OR MIT | Desktop service |
 | `windows` | `0.62.2` | MIT OR Apache-2.0 | Desktop service |
 | `windows_aarch64_gnullvm` | `0.42.2` | MIT OR Apache-2.0 | Desktop service |
-| `windows_aarch64_gnullvm` | `0.52.6` | MIT OR Apache-2.0 | Desktop service |
-| `windows_aarch64_gnullvm` | `0.53.1` | MIT OR Apache-2.0 | Desktop service |
 | `windows_aarch64_msvc` | `0.42.2` | MIT OR Apache-2.0 | Desktop service |
-| `windows_aarch64_msvc` | `0.52.6` | MIT OR Apache-2.0 | Desktop service |
-| `windows_aarch64_msvc` | `0.53.1` | MIT OR Apache-2.0 | Desktop service |
 | `windows_i686_gnu` | `0.42.2` | MIT OR Apache-2.0 | Desktop service |
-| `windows_i686_gnu` | `0.52.6` | MIT OR Apache-2.0 | Desktop service |
-| `windows_i686_gnu` | `0.53.1` | MIT OR Apache-2.0 | Desktop service |
-| `windows_i686_gnullvm` | `0.52.6` | MIT OR Apache-2.0 | Desktop service |
-| `windows_i686_gnullvm` | `0.53.1` | MIT OR Apache-2.0 | Desktop service |
 | `windows_i686_msvc` | `0.42.2` | MIT OR Apache-2.0 | Desktop service |
-| `windows_i686_msvc` | `0.52.6` | MIT OR Apache-2.0 | Desktop service |
-| `windows_i686_msvc` | `0.53.1` | MIT OR Apache-2.0 | Desktop service |
 | `windows_x86_64_gnu` | `0.42.2` | MIT OR Apache-2.0 | Desktop service |
-| `windows_x86_64_gnu` | `0.52.6` | MIT OR Apache-2.0 | Desktop service |
-| `windows_x86_64_gnu` | `0.53.1` | MIT OR Apache-2.0 | Desktop service |
 | `windows_x86_64_gnullvm` | `0.42.2` | MIT OR Apache-2.0 | Desktop service |
-| `windows_x86_64_gnullvm` | `0.52.6` | MIT OR Apache-2.0 | Desktop service |
-| `windows_x86_64_gnullvm` | `0.53.1` | MIT OR Apache-2.0 | Desktop service |
 | `windows_x86_64_msvc` | `0.42.2` | MIT OR Apache-2.0 | Desktop service |
-| `windows_x86_64_msvc` | `0.52.6` | MIT OR Apache-2.0 | Desktop service |
-| `windows_x86_64_msvc` | `0.53.1` | MIT OR Apache-2.0 | Desktop service |
 | `windows-collections` | `0.3.2` | MIT OR Apache-2.0 | Desktop service |
 | `windows-core` | `0.62.2` | MIT OR Apache-2.0 | Desktop service |
 | `windows-future` | `0.3.2` | MIT OR Apache-2.0 | Desktop service |
@@ -447,30 +447,26 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `windows-result` | `0.4.1` | MIT OR Apache-2.0 | Desktop service |
 | `windows-strings` | `0.5.1` | MIT OR Apache-2.0 | Desktop service |
 | `windows-sys` | `0.45.0` | MIT OR Apache-2.0 | Desktop service |
-| `windows-sys` | `0.59.0` | MIT OR Apache-2.0 | Desktop service |
-| `windows-sys` | `0.60.2` | MIT OR Apache-2.0 | Desktop service |
 | `windows-sys` | `0.61.2` | MIT OR Apache-2.0 | Desktop service |
 | `windows-targets` | `0.42.2` | MIT OR Apache-2.0 | Desktop service |
-| `windows-targets` | `0.52.6` | MIT OR Apache-2.0 | Desktop service |
-| `windows-targets` | `0.53.5` | MIT OR Apache-2.0 | Desktop service |
 | `windows-threading` | `0.2.1` | MIT OR Apache-2.0 | Desktop service |
 | `windows-version` | `0.1.7` | MIT OR Apache-2.0 | Desktop service |
 | `winnow` | `0.5.40` | MIT | Desktop service |
-| `winnow` | `1.0.4` | MIT | Desktop service |
-| `winreg` | `0.55.0` | MIT | Desktop service |
+| `winnow` | `1.0.5` | MIT | Desktop service |
+| `winreg` | `0.56.0` | MIT | Desktop service |
 | `wit-bindgen` | `0.57.1` | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | Desktop service |
 | `writeable` | `0.6.4` | Unicode-3.0 | Desktop service |
-| `wry` | `0.57.0` | Apache-2.0 OR MIT | Desktop service |
+| `wry` | `0.57.4` | Apache-2.0 OR MIT | Desktop service |
 | `x11` | `2.21.0` | MIT | Desktop service |
 | `x11-dl` | `2.21.0` | MIT | Desktop service |
-| `yoke` | `0.8.3` | Unicode-3.0 | Desktop service |
-| `yoke-derive` | `0.8.2` | Unicode-3.0 | Desktop service |
+| `yoke` | `0.8.4` | Unicode-3.0 | Desktop service |
+| `yoke-derive` | `0.8.4` | Unicode-3.0 | Desktop service |
 | `zerofrom` | `0.1.8` | Unicode-3.0 | Desktop service |
-| `zerofrom-derive` | `0.1.7` | Unicode-3.0 | Desktop service |
+| `zerofrom-derive` | `0.1.8` | Unicode-3.0 | Desktop service |
 | `zerotrie` | `0.2.5` | Unicode-3.0 | Desktop service |
-| `zerovec` | `0.11.8` | Unicode-3.0 | Desktop service |
-| `zerovec-derive` | `0.11.6` | Unicode-3.0 | Desktop service |
-| `zlib-rs` | `0.6.7` | Zlib | Desktop service, Worker |
+| `zerovec` | `0.11.9` | Unicode-3.0 | Desktop service |
+| `zerovec-derive` | `0.11.7` | Unicode-3.0 | Desktop service |
+| `zlib-rs` | `0.6.9` | Zlib | Desktop service, Worker |
 | `zmij` | `1.0.23` | MIT | Desktop service, Fuzz targets, Worker |
 
 ## npm
@@ -480,58 +476,58 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `@jridgewell/gen-mapping` | `0.3.13` | MIT |
 | `@jridgewell/remapping` | `2.3.5` | MIT |
 | `@jridgewell/resolve-uri` | `3.1.2` | MIT |
-| `@jridgewell/sourcemap-codec` | `1.5.5` | MIT |
+| `@jridgewell/sourcemap-codec` | `1.6.0` | MIT |
 | `@jridgewell/trace-mapping` | `0.3.31` | MIT |
-| `@lucide/svelte` | `1.47.0` | ISC |
-| `@oxc-project/types` | `0.147.0` | MIT |
-| `@rolldown/binding-android-arm-eabi` | `1.2.6` | MIT |
-| `@rolldown/binding-android-arm64` | `1.2.6` | MIT |
-| `@rolldown/binding-darwin-arm64` | `1.2.6` | MIT |
-| `@rolldown/binding-darwin-x64` | `1.2.6` | MIT |
-| `@rolldown/binding-freebsd-x64` | `1.2.6` | MIT |
-| `@rolldown/binding-linux-arm-gnueabihf` | `1.2.6` | MIT |
-| `@rolldown/binding-linux-arm64-gnu` | `1.2.6` | MIT |
-| `@rolldown/binding-linux-arm64-musl` | `1.2.6` | MIT |
-| `@rolldown/binding-linux-ppc64-gnu` | `1.2.6` | MIT |
-| `@rolldown/binding-linux-s390x-gnu` | `1.2.6` | MIT |
-| `@rolldown/binding-linux-x64-gnu` | `1.2.6` | MIT |
-| `@rolldown/binding-linux-x64-musl` | `1.2.6` | MIT |
-| `@rolldown/binding-openharmony-arm64` | `1.2.6` | MIT |
-| `@rolldown/binding-win32-arm64-msvc` | `1.2.6` | MIT |
-| `@rolldown/binding-win32-x64-msvc` | `1.2.6` | MIT |
-| `@rolldown/pluginutils` | `1.0.1` | MIT |
-| `@sveltejs/acorn-typescript` | `1.0.11` | MIT |
+| `@lucide/svelte` | `1.84.0` | ISC |
+| `@oxc-project/types` | `0.160.0` | MIT |
+| `@rolldown/binding-android-arm-eabi` | `1.3.4` | MIT |
+| `@rolldown/binding-android-arm64` | `1.3.4` | MIT |
+| `@rolldown/binding-darwin-arm64` | `1.3.4` | MIT |
+| `@rolldown/binding-darwin-x64` | `1.3.4` | MIT |
+| `@rolldown/binding-freebsd-x64` | `1.3.4` | MIT |
+| `@rolldown/binding-linux-arm-gnueabihf` | `1.3.4` | MIT |
+| `@rolldown/binding-linux-arm64-gnu` | `1.3.4` | MIT |
+| `@rolldown/binding-linux-arm64-musl` | `1.3.4` | MIT |
+| `@rolldown/binding-linux-ppc64-gnu` | `1.3.4` | MIT |
+| `@rolldown/binding-linux-s390x-gnu` | `1.3.4` | MIT |
+| `@rolldown/binding-linux-x64-gnu` | `1.3.4` | MIT |
+| `@rolldown/binding-linux-x64-musl` | `1.3.4` | MIT |
+| `@rolldown/binding-openharmony-arm64` | `1.3.4` | MIT |
+| `@rolldown/binding-wasm32-wasi` | `1.3.4` | MIT |
+| `@rolldown/binding-win32-arm64-msvc` | `1.3.4` | MIT |
+| `@rolldown/binding-win32-x64-msvc` | `1.3.4` | MIT |
+| `@rolldown/pluginutils` | `1.1.1` | MIT |
+| `@sveltejs/acorn-typescript` | `1.0.13` | MIT |
 | `@sveltejs/load-config` | `0.2.3` | MIT |
-| `@sveltejs/vite-plugin-svelte` | `7.3.0` | MIT |
-| `@sveltejs/vite-plugin-svelte/node_modules/magic-string` | `1.2.3` | MIT |
-| `@tabler/icons` | `3.48.0` | MIT |
-| `@tabler/icons-svelte` | `3.48.0` | MIT |
-| `@tauri-apps/api` | `2.11.1` | Apache-2.0 OR MIT |
-| `@tauri-apps/cli` | `2.11.4` | Apache-2.0 OR MIT |
-| `@tauri-apps/cli-darwin-arm64` | `2.11.4` | Apache-2.0 OR MIT |
-| `@tauri-apps/cli-darwin-x64` | `2.11.4` | Apache-2.0 OR MIT |
-| `@tauri-apps/cli-linux-arm-gnueabihf` | `2.11.4` | Apache-2.0 OR MIT |
-| `@tauri-apps/cli-linux-arm64-gnu` | `2.11.4` | Apache-2.0 OR MIT |
-| `@tauri-apps/cli-linux-arm64-musl` | `2.11.4` | Apache-2.0 OR MIT |
-| `@tauri-apps/cli-linux-riscv64-gnu` | `2.11.4` | Apache-2.0 OR MIT |
-| `@tauri-apps/cli-linux-x64-gnu` | `2.11.4` | Apache-2.0 OR MIT |
-| `@tauri-apps/cli-linux-x64-musl` | `2.11.4` | Apache-2.0 OR MIT |
-| `@tauri-apps/cli-win32-arm64-msvc` | `2.11.4` | Apache-2.0 OR MIT |
-| `@tauri-apps/cli-win32-ia32-msvc` | `2.11.4` | Apache-2.0 OR MIT |
-| `@tauri-apps/cli-win32-x64-msvc` | `2.11.4` | Apache-2.0 OR MIT |
-| `@tauri-apps/plugin-dialog` | `2.7.3` | MIT OR Apache-2.0 |
-| `@tsconfig/svelte` | `5.0.8` | MIT |
+| `@sveltejs/vite-plugin-svelte` | `7.3.2` | MIT |
+| `@tabler/icons` | `3.54.0` | MIT |
+| `@tabler/icons-svelte` | `3.54.0` | MIT |
+| `@tauri-apps/api` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/cli` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/cli-darwin-arm64` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/cli-darwin-x64` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/cli-linux-arm-gnueabihf` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/cli-linux-arm64-gnu` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/cli-linux-arm64-musl` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/cli-linux-riscv64-gnu` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/cli-linux-x64-gnu` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/cli-linux-x64-musl` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/cli-win32-arm64-msvc` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/cli-win32-ia32-msvc` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/cli-win32-x64-msvc` | `2.12.4` | Apache-2.0 OR MIT |
+| `@tauri-apps/plugin-dialog` | `2.8.4` | MIT OR Apache-2.0 |
+| `@tsconfig/svelte` | `5.0.9` | MIT |
 | `@types/estree` | `1.0.9` | MIT |
-| `acorn` | `8.17.0` | MIT |
+| `acorn` | `8.19.0` | MIT |
 | `aria-query` | `5.3.1` | Apache-2.0 |
 | `axobject-query` | `4.1.0` | Apache-2.0 |
 | `chokidar` | `4.0.3` | MIT |
 | `clsx` | `2.1.1` | MIT |
 | `deepmerge` | `4.3.1` | MIT |
 | `detect-libc` | `2.1.2` | Apache-2.0 |
-| `devalue` | `5.9.4` | MIT |
+| `devalue` | `6.0.4` | MIT |
 | `esm-env` | `1.2.2` | MIT |
-| `esrap` | `2.3.0` | MIT |
+| `esrap` | `2.4.2` | MIT |
 | `fdir` | `6.5.0` | MIT |
 | `fsevents` | `2.3.3` | MIT |
 | `is-reference` | `3.0.3` | MIT |
@@ -551,21 +547,22 @@ Generated inventory: 462 Cargo packages and 91 npm packages.
 | `macos-traffic-lights` | `1.1.0` | MIT |
 | `magic-string` | `0.30.21` | MIT |
 | `mri` | `1.2.0` | MIT |
-| `nanoid` | `3.3.19` | MIT |
-| `obug` | `2.1.4` | MIT |
+| `nanoid` | `3.3.20` | MIT |
+| `napi-windows-process-start-time` | `0.1.0` | MIT |
+| `obug` | `3.0.0` | MIT |
 | `picocolors` | `1.1.1` | ISC |
 | `picomatch` | `4.0.7` | MIT |
-| `postcss` | `8.5.28` | MIT |
+| `postcss` | `8.5.34` | MIT |
 | `readdirp` | `4.1.2` | MIT |
-| `rolldown` | `1.2.6` | MIT |
+| `rolldown` | `1.3.4` | MIT |
 | `sade` | `1.8.1` | MIT |
-| `source-map-js` | `1.2.1` | BSD-3-Clause |
-| `svelte` | `5.57.0` | MIT |
-| `svelte-check` | `4.7.6` | MIT |
+| `source-map-js` | `1.3.0` | BSD-3-Clause |
+| `svelte` | `5.59.2` | MIT |
+| `svelte-check` | `4.7.8` | MIT |
 | `tinyglobby` | `0.2.17` | MIT |
-| `tslib` | `2.8.1` | 0BSD |
+| `tslib` | `2.9.1` | 0BSD |
 | `typescript` | `6.0.3` | Apache-2.0 |
-| `vite` | `8.3.0` | MIT |
+| `vite` | `8.4.0` | MIT |
 | `vitefu` | `1.1.3` | MIT |
 | `zimmerframe` | `1.1.4` | MIT |
 

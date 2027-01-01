@@ -137,7 +137,7 @@ Worker 使用固定大小的串流緩衝區和 64 位元檔案位移。檔案體
 目前 Alpha 的完整桌面驗收平臺是 Windows 11 x86-64。需要：
 
 - `rust-toolchain.toml` 鎖定的 Rust `1.97.1`，包括 Rustfmt 與 Clippy；
-- Node.js 22 LTS；
+- Node.js 24 LTS；
 - npm 10 或 11；
 - CMake；
 - Visual Studio 2022 Build Tools，包含 MSVC C/C++ 工具鏈和 Windows SDK；

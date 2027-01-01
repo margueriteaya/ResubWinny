@@ -8,10 +8,9 @@ The repository pins Rust `1.97.1` through `rust-toolchain.toml`. CI and local
 release-candidate builds must use that file rather than an unqualified
 `stable`. Rustfmt and Clippy from the same toolchain are part of the gate.
 
-The desktop frontend supports Node.js 22 LTS with the committed npm lockfile.
+The desktop frontend supports Node.js 24 LTS with the committed npm lockfile.
 Use `npm ci`, not an unconstrained dependency refresh, for verification and
-packaging. A newer Node version may work locally but is not the release
-baseline.
+packaging.
 
 Windows 11 x86-64 is the Alpha package and native-preview acceptance platform.
 Worker, Tauri compile, and frontend checks continue on Windows, macOS, and

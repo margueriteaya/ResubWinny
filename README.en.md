@@ -137,7 +137,7 @@ For complete versions, pinned sources, hashes, and licenses, see [third-party no
 The complete desktop acceptance platform for the current Alpha is Windows 11 x86-64. Requirements:
 
 - Rust `1.97.1` pinned by `rust-toolchain.toml`, including Rustfmt and Clippy;
-- Node.js 22 LTS;
+- Node.js 24 LTS;
 - npm 10 or 11;
 - CMake;
 - Visual Studio 2022 Build Tools, including the MSVC C/C++ toolchain and Windows SDK;

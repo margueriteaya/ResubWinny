@@ -3,9 +3,8 @@ use crate::{
     models::{BroadcastMetadata, PreviewPlaybackState},
     preview::frame_bridge::{MAX_FRAME_HEIGHT, MAX_FRAME_WIDTH, PreviewFramePool},
     state::{PlayerHost, PreviewBroadcastCache},
-    worker::worker_path,
+    worker::worker_command,
 };
-use std::process::Command;
 use windows::{
     Win32::{
         Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM},
@@ -411,7 +410,7 @@ pub fn preview_broadcast_metadata(
         return Ok(cached.metadata);
     }
 
-    let mut command = Command::new(worker_path(Some(&app))?);
+    let mut command = worker_command(Some(&app))?;
     command
         .arg("broadcast-at")
         .arg(&source)

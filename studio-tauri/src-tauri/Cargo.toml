@@ -8,7 +8,7 @@ license = "MPL-2.0"
 [workspace]
 
 [build-dependencies]
-tauri-build = { version = "2.5.1", features = [] }
+tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
 caption-semantics = { version = "0.2.3-alpha.1", path = "../../crates/caption-semantics" }
@@ -18,9 +18,9 @@ base64 = "0.23"
 fontdue = "0.9"
 png = "0.17"
 libloading = "0.9"
-tauri = { version = "2.11.5", features = [] }
-tauri-plugin-dialog = "2.4.0"
+tauri = { version = "2.12.7", features = [] }
+tauri-plugin-dialog = "2.8.4"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 webview2-com = "=0.39.1"

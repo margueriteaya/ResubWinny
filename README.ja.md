@@ -137,7 +137,7 @@ Worker は固定サイズのストリーミングバッファと 64 ビットの
 現在の Alpha における完全なデスクトップ受け入れプラットフォームは Windows 11 x86-64 です。以下が必要です。
 
 - `rust-toolchain.toml` で固定された Rust `1.97.1`（Rustfmt と Clippy を含む）。
-- Node.js 22 LTS。
+- Node.js 24 LTS。
 - npm 10 または 11。
 - CMake。
 - MSVC C/C++ ツールチェーンと Windows SDK を含む Visual Studio 2022 Build Tools。

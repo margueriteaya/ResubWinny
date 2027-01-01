@@ -1,9 +1,9 @@
 use crate::{
     models::{Inspection, Track, WorkerProbe},
-    worker::worker_path,
+    worker::worker_command,
 };
 use std::collections::HashSet;
-use std::{fs, path::PathBuf, process::Command};
+use std::{fs, path::PathBuf};
 use tauri::AppHandle;
 
 fn append_tlv_caption_tracks(
@@ -38,7 +38,7 @@ pub fn inspect_source(app: AppHandle, path: String) -> Result<Inspection, String
     let source = PathBuf::from(&path);
     let metadata =
         fs::metadata(&source).map_err(|error| format!("Cannot read source file: {error}"))?;
-    let output = Command::new(worker_path(Some(&app))?)
+    let output = worker_command(Some(&app))?
         .arg("inspect")
         .arg(&source)
         .output()

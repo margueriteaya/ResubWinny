@@ -8,21 +8,257 @@ use crate::{
         ArtifactRecord, CheckpointRecord, DrcsMappingInput, ExportPreservation, ExportSelection,
     },
     state::AppState,
-    worker::{TaskEventEmitter, worker_path},
+    worker::{TaskEventEmitter, worker_command},
 };
 use std::{
     collections::BTreeMap,
     fs,
-    io::{BufRead, BufReader, Write},
-    path::PathBuf,
-    process::{Command, Stdio},
+    io::{BufRead, BufReader, Read, Write},
+    path::{Path, PathBuf},
+    process::Stdio,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Manager, State};
+
+static DRCS_MAP_SEQUENCE: AtomicU64 = AtomicU64::new(1);
+static PREVIEW_INDEX_SEQUENCE: AtomicU64 = AtomicU64::new(1);
+
+struct TempDirCleanup(Option<PathBuf>);
+
+impl Drop for TempDirCleanup {
+    fn drop(&mut self) {
+        if let Some(directory) = self.0.take() {
+            let _ = fs::remove_dir_all(directory);
+        }
+    }
+}
+
+pub(crate) fn shutdown_worker(state: &AppState) {
+    if let Ok(mut paused) = state.queue_paused.lock() {
+        *paused = true;
+    }
+    let child = state.child.lock().ok().and_then(|mut slot| slot.take());
+    if let Some(mut child) = child {
+        state.forced_cancel.store(true, Ordering::Release);
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+pub(crate) fn derive_sidecar_path(output: &Path, suffix: &str) -> PathBuf {
+    caption_semantics::sidecar_path::derive_sidecar_path(output, suffix)
+}
+
+fn append_part_suffix(path: &Path) -> PathBuf {
+    let mut os = path.as_os_str().to_os_string();
+    os.push(".part");
+    PathBuf::from(os)
+}
+
+fn looks_like_tlv_bytes(bytes: &[u8]) -> bool {
+    const MIN_SYNC_HITS: usize = 3;
+    let is_ts = [188_usize, 192].into_iter().any(|stride| {
+        let sync_offset = if stride == 192 { 4 } else { 0 };
+        bytes.windows(stride * MIN_SYNC_HITS).any(|window| {
+            (0..MIN_SYNC_HITS).all(|index| window[index * stride + sync_offset] == 0x47)
+        })
+    });
+    if is_ts {
+        return false;
+    }
+    bytes
+        .iter()
+        .enumerate()
+        .filter_map(|(offset, value)| (*value == 0x7f).then_some(offset))
+        .any(|offset| {
+            let mut position = offset;
+            let mut packets = 0_usize;
+            while let Some(header) = bytes.get(position..position.saturating_add(4)) {
+                if header[0] != 0x7f {
+                    break;
+                }
+                let length = usize::from(u16::from_be_bytes([header[2], header[3]]));
+                let Some(next) = position.checked_add(4 + length) else {
+                    break;
+                };
+                if next > bytes.len() {
+                    break;
+                }
+                packets += 1;
+                if packets >= MIN_SYNC_HITS {
+                    return true;
+                }
+                position = next;
+            }
+            false
+        })
+}
+
+fn is_tlv_source(source: &Path, logical_track: Option<&str>) -> bool {
+    if let Some(track) = logical_track {
+        if track.starts_with("tlv-mmtp:") {
+            return true;
+        }
+        if track.starts_with("b24:")
+            || track.starts_with("mpeg-ts-ttml:")
+            || track.starts_with("m2ts-ttml:")
+        {
+            return false;
+        }
+    }
+    if let Some(ext) = source.extension().and_then(|value| value.to_str()) {
+        if ext.eq_ignore_ascii_case("tlv")
+            || ext.eq_ignore_ascii_case("mmt")
+            || ext.eq_ignore_ascii_case("mmtp")
+        {
+            return true;
+        }
+        if ext.eq_ignore_ascii_case("ts")
+            || ext.eq_ignore_ascii_case("m2ts")
+            || ext.eq_ignore_ascii_case("mts")
+        {
+            return false;
+        }
+    }
+    let Ok(mut file) = fs::File::open(source) else {
+        return false;
+    };
+    let mut buffer = vec![0_u8; 64 * 1024];
+    let Ok(read) = file.read(&mut buffer) else {
+        return false;
+    };
+    looks_like_tlv_bytes(&buffer[..read])
+}
+
+fn build_initial_artifacts(
+    output: &Path,
+    source: &Path,
+    logical_track: Option<&str>,
+    selection: &ExportSelection,
+    raw: bool,
+    drcs_report: bool,
+) -> Vec<ArtifactRecord> {
+    let has_format = |name: &str| selection.formats.iter().any(|format| format == name);
+    let mut artifacts = Vec::new();
+    for (format, kind, path) in [
+        ("ASS", "ass", output.to_path_buf()),
+        ("TTML", "ttml", derive_sidecar_path(output, "ttml")),
+        ("SRT", "srt", derive_sidecar_path(output, "srt")),
+        ("WebVTT", "webvtt", derive_sidecar_path(output, "vtt")),
+        (
+            "JSON",
+            "archive",
+            derive_sidecar_path(output, "caption.jsonl"),
+        ),
+    ] {
+        if has_format(format) {
+            artifacts.push(ArtifactRecord {
+                kind: kind.into(),
+                temporary_path: append_part_suffix(&path).to_string_lossy().into_owned(),
+                existed_before_start: path.exists(),
+                path: path.to_string_lossy().into_owned(),
+                status: "pending".into(),
+            });
+        }
+    }
+    if has_format("Raw Data") || raw {
+        let raw_suffix = if is_tlv_source(source, logical_track) {
+            "caption.mmtp.jsonl"
+        } else {
+            "caption.pes.jsonl"
+        };
+        let raw_path = derive_sidecar_path(output, raw_suffix);
+        artifacts.push(ArtifactRecord {
+            kind: "raw-evidence".into(),
+            temporary_path: append_part_suffix(&raw_path).to_string_lossy().into_owned(),
+            existed_before_start: raw_path.exists(),
+            path: raw_path.to_string_lossy().into_owned(),
+            status: "pending".into(),
+        });
+    }
+    if drcs_report {
+        let drcs = derive_sidecar_path(output, "drcs.json");
+        artifacts.push(ArtifactRecord {
+            kind: "drcs-report".into(),
+            path: drcs.to_string_lossy().into_owned(),
+            temporary_path: append_part_suffix(&drcs).to_string_lossy().into_owned(),
+            status: "pending".into(),
+            existed_before_start: drcs.exists(),
+        });
+    }
+    artifacts
+}
+
+fn prepare_task_drcs_map(
+    app_data_dir: &Path,
+    job_id: Option<&str>,
+    mappings: &[DrcsMappingInput],
+) -> Result<Option<(PathBuf, TempDirCleanup)>, String> {
+    let replacements: serde_json::Map<String, serde_json::Value> = mappings
+        .iter()
+        .filter(|m| m.action == "character" && !m.text.trim().is_empty())
+        .filter_map(|m| character_mapping_key(&m.id).map(|key| (key, m.text.clone())))
+        .map(|(key, text)| (key, serde_json::Value::String(text)))
+        .collect();
+    if replacements.is_empty() {
+        return Ok(None);
+    }
+    let scope = job_id
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            value
+                .chars()
+                .map(|ch| {
+                    if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                        ch
+                    } else {
+                        '_'
+                    }
+                })
+                .collect::<String>()
+        })
+        .unwrap_or_else(|| "adhoc".into());
+    let seq = DRCS_MAP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let task_dir = app_data_dir
+        .join("drcs-maps")
+        .join(format!("task-{scope}-{}-{seq}", std::process::id()));
+    fs::create_dir_all(&task_dir)
+        .map_err(|e| format!("Could not create DRCS mapping directory: {e}"))?;
+    let cleanup = TempDirCleanup(Some(task_dir.clone()));
+    let map_path = task_dir.join("drcs-map.json");
+    let encoded = serde_json::to_vec_pretty(&replacements)
+        .map_err(|e| format!("Could not encode DRCS mappings: {e}"))?;
+    fs::write(&map_path, encoded).map_err(|e| format!("Could not save DRCS mapping file: {e}"))?;
+    Ok(Some((map_path, cleanup)))
+}
+
+fn prepare_preview_index_dir(root: &Path) -> Result<PathBuf, String> {
+    fs::create_dir_all(root)
+        .map_err(|error| format!("Could not create preview data directory: {error}"))?;
+    if let Ok(entries) = fs::read_dir(root) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                let _ = fs::remove_dir_all(&path);
+            } else {
+                let _ = fs::remove_file(&path);
+            }
+        }
+    }
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|value| value.as_millis())
+        .unwrap_or_default();
+    let seq = PREVIEW_INDEX_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let directory = root.join(format!("{stamp}-{}-{seq}", std::process::id()));
+    fs::create_dir(&directory)
+        .map_err(|error| format!("Could not create preview data directory: {error}"))?;
+    Ok(directory)
+}
 
 fn worker_failure_details(
     event: &serde_json::Value,
@@ -80,7 +316,7 @@ pub fn start_export_impl(
         return Err("An export task is already running.".into());
     }
     state.forced_cancel.store(false, Ordering::Release);
-    let mut command = Command::new(worker_path(Some(&app))?);
+    let mut command = worker_command(Some(&app))?;
     command
         .arg("convert")
         .arg(&source)
@@ -148,21 +384,20 @@ pub fn start_export_impl(
     if drcs_report {
         command.arg("--drcs-report");
     }
-    if let Some(mappings) = drcs_mappings {
-        let replacements: serde_json::Map<String, serde_json::Value> = mappings
-            .into_iter()
-            .filter(|m| m.action == "character" && !m.text.trim().is_empty())
-            .filter_map(|m| character_mapping_key(&m.id).map(|key| (key, m.text)))
-            .map(|(key, text)| (key, serde_json::Value::String(text)))
-            .collect();
-        if !replacements.is_empty() {
-            let map_path = PathBuf::from(&output).with_extension("drcs-map.json");
-            fs::write(
-                &map_path,
-                serde_json::to_vec_pretty(&replacements)
-                    .map_err(|e| format!("Could not encode DRCS mappings: {e}"))?,
-            )
-            .map_err(|e| format!("Could not save DRCS mapping file: {e}"))?;
+    let mut drcs_map_cleanup: Option<TempDirCleanup> = None;
+    if let Some(mappings) = drcs_mappings.filter(|items| {
+        items
+            .iter()
+            .any(|m| m.action == "character" && !m.text.trim().is_empty())
+    }) {
+        let app_data_dir = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| format!("Could not resolve application data directory: {error}"))?;
+        if let Some((map_path, cleanup)) =
+            prepare_task_drcs_map(&app_data_dir, job_id.as_deref(), &mappings)?
+        {
+            drcs_map_cleanup = Some(cleanup);
             command.arg("--drcs-map").arg(map_path);
         }
     }
@@ -170,68 +405,14 @@ pub fn start_export_impl(
         .spawn()
         .map_err(|error| format!("Could not start export: {error}"))?;
     if let Some(job_id) = job_id.as_deref().filter(|value| !value.is_empty()) {
-        let output_path = PathBuf::from(&output);
-        let mut artifacts = Vec::new();
-        for (format, kind, path) in [
-            ("ASS", "ass", output_path.clone()),
-            ("TTML", "ttml", output_path.with_extension("ttml")),
-            ("SRT", "srt", output_path.with_extension("srt")),
-            ("WebVTT", "webvtt", output_path.with_extension("vtt")),
-            (
-                "JSON",
-                "archive",
-                output_path.with_extension("caption.jsonl"),
-            ),
-            (
-                "Raw Data",
-                "raw-evidence",
-                output_path.with_extension("caption.pes.jsonl"),
-            ),
-        ] {
-            if has_format(format) {
-                artifacts.push(ArtifactRecord {
-                    kind: kind.into(),
-                    temporary_path: path
-                        .with_extension(format!(
-                            "{}.part",
-                            path.extension()
-                                .and_then(|value| value.to_str())
-                                .unwrap_or("output")
-                        ))
-                        .to_string_lossy()
-                        .into_owned(),
-                    existed_before_start: path.exists(),
-                    path: path.to_string_lossy().into_owned(),
-                    status: "pending".into(),
-                });
-            }
-        }
-        if drcs_report {
-            let drcs = output_path.with_extension("drcs.json");
-            artifacts.push(ArtifactRecord {
-                kind: "drcs-report".into(),
-                path: drcs.to_string_lossy().into_owned(),
-                temporary_path: drcs
-                    .with_extension("json.part")
-                    .to_string_lossy()
-                    .into_owned(),
-                status: "pending".into(),
-                existed_before_start: drcs.exists(),
-            });
-        }
-        if raw {
-            let raw_path = output_path.with_extension("caption.pes.jsonl");
-            artifacts.push(ArtifactRecord {
-                kind: "raw-evidence".into(),
-                path: raw_path.to_string_lossy().into_owned(),
-                temporary_path: raw_path
-                    .with_extension("jsonl.part")
-                    .to_string_lossy()
-                    .into_owned(),
-                status: "pending".into(),
-                existed_before_start: raw_path.exists(),
-            });
-        }
+        let artifacts = build_initial_artifacts(
+            Path::new(&output),
+            Path::new(&source),
+            logical_track.as_deref(),
+            &selection,
+            raw,
+            drcs_report,
+        );
         write_artifacts(&app, job_id, &artifacts);
     }
     let stdout = child.stdout.take().ok_or("Worker stdout is unavailable")?;
@@ -262,6 +443,7 @@ pub fn start_export_impl(
     let (checkpoint_source_size, checkpoint_source_modified, checkpoint_source_fingerprint) =
         checkpoint_identity;
     std::thread::spawn(move || {
+        let _drcs_map_cleanup = drcs_map_cleanup;
         let mut last_sequence = None;
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             match serde_json::from_str::<serde_json::Value>(&line) {
@@ -631,7 +813,43 @@ fn character_mapping_key(id: &str) -> Option<String> {
 
 #[cfg(test)]
 mod contract_tests {
-    use super::{character_mapping_key, worker_failure_details};
+    use super::{
+        build_initial_artifacts, character_mapping_key, derive_sidecar_path,
+        prepare_preview_index_dir, prepare_task_drcs_map, shutdown_worker, worker_failure_details,
+    };
+    use crate::{
+        models::{DrcsMappingInput, ExportPreservation, ExportSelection},
+        state::AppState,
+    };
+    use std::{
+        io::Read,
+        path::{Path, PathBuf},
+        process::{Command, Stdio},
+        sync::atomic::Ordering,
+    };
+
+    struct TestTempDir(PathBuf);
+
+    impl TestTempDir {
+        fn new(label: &str) -> Self {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos();
+            let dir = std::env::temp_dir().join(format!(
+                "resubwinny-export-test-{label}-{}-{stamp}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&dir).expect("create test temp dir");
+            Self(dir)
+        }
+    }
+
+    impl Drop for TestTempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
 
     #[test]
     fn character_mapping_keys_preserve_scoped_b62_ids_and_legacy_b24_codes() {
@@ -669,6 +887,205 @@ mod contract_tests {
             "service=1:component=48:lang=jpn"
         );
         assert_eq!(parameters["availableActions"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn shutdown_worker_terminates_active_child_and_pauses_queue() {
+        #[cfg(windows)]
+        let mut command = {
+            use std::os::windows::process::CommandExt;
+            let mut cmd = Command::new("findstr");
+            cmd.arg("^");
+            cmd.creation_flags(0x0800_0000);
+            cmd
+        };
+        #[cfg(not(windows))]
+        let mut command = Command::new("cat");
+
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn blocking helper child");
+        let _keep_stdin_open = child.stdin.take().expect("piped stdin");
+        let mut stdout = child.stdout.take().expect("piped stdout");
+
+        let state = AppState::default();
+        *state.child.lock().unwrap() = Some(child);
+
+        shutdown_worker(&state);
+
+        assert!(state.child.lock().unwrap().is_none());
+        assert!(state.forced_cancel.load(Ordering::Acquire));
+        assert!(*state.queue_paused.lock().unwrap());
+        let mut output = Vec::new();
+        assert_eq!(
+            stdout
+                .read_to_end(&mut output)
+                .expect("stdout EOF after kill"),
+            0
+        );
+    }
+
+    #[test]
+    fn derive_sidecar_path_preserves_multi_dot_extensionless_names_and_replaces_known_suffixes() {
+        let dotted_dir = Path::new("recordings.2026.11").join("2026.11.25_NHK");
+        assert_eq!(
+            derive_sidecar_path(&dotted_dir, "ttml"),
+            Path::new("recordings.2026.11").join("2026.11.25_NHK.ttml")
+        );
+        assert_eq!(
+            derive_sidecar_path(&dotted_dir, "caption.pes.jsonl"),
+            Path::new("recordings.2026.11").join("2026.11.25_NHK.caption.pes.jsonl")
+        );
+        assert_eq!(
+            derive_sidecar_path(&dotted_dir, "drcs.json"),
+            Path::new("recordings.2026.11").join("2026.11.25_NHK.drcs.json")
+        );
+
+        let ass_output = Path::new("recordings.2026.11").join("2026.11.25_NHK.ass");
+        assert_eq!(
+            derive_sidecar_path(&ass_output, "srt"),
+            Path::new("recordings.2026.11").join("2026.11.25_NHK.srt")
+        );
+        assert_eq!(
+            derive_sidecar_path(
+                &Path::new("dir").join("2026.11.25_NHK.caption.mmtp.jsonl"),
+                "drcs.json"
+            ),
+            Path::new("dir").join("2026.11.25_NHK.drcs.json")
+        );
+    }
+
+    #[test]
+    fn prepare_task_drcs_map_writes_under_app_data_dir_and_cleans_up_on_drop() {
+        let temp = TestTempDir::new("drcs-map");
+        let app_data_dir = temp.0.join("app-data");
+        let output_dir = temp.0.join("user-output");
+        std::fs::create_dir_all(&output_dir).expect("output dir");
+
+        let mappings = vec![DrcsMappingInput {
+            id: "0x2A7F-1".into(),
+            action: "character".into(),
+            text: "外".into(),
+        }];
+        let (map_path, cleanup) =
+            prepare_task_drcs_map(&app_data_dir, Some("job/1:test"), &mappings)
+                .expect("prepare map")
+                .expect("map created");
+
+        assert!(map_path.starts_with(app_data_dir.join("drcs-maps")));
+        assert!(!map_path.starts_with(&output_dir));
+        assert!(map_path.is_file());
+        let parsed: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&map_path).expect("read map")).expect("json");
+        assert_eq!(parsed["0x2A7F"], "外");
+        assert_eq!(
+            std::fs::read_dir(&output_dir).expect("output dir").count(),
+            0
+        );
+
+        let task_dir = map_path.parent().expect("task dir").to_path_buf();
+        drop(cleanup);
+        assert!(!task_dir.exists());
+    }
+
+    #[test]
+    fn build_initial_artifacts_emits_single_raw_evidence_for_pes_and_mmtp() {
+        let selection = ExportSelection {
+            formats: vec!["ASS".into(), "Raw Data".into()],
+            preservation: ExportPreservation::default(),
+        };
+        let output = Path::new("out/2026.11.25_NHK");
+
+        let pes_artifacts = build_initial_artifacts(
+            output,
+            Path::new("input.ts"),
+            Some("b24:service=1:component=30:language=jpn"),
+            &selection,
+            true,
+            false,
+        );
+        let pes_raw: Vec<_> = pes_artifacts
+            .iter()
+            .filter(|item| item.kind == "raw-evidence")
+            .collect();
+        assert_eq!(pes_raw.len(), 1);
+        assert_eq!(
+            Path::new(&pes_raw[0].path),
+            Path::new("out").join("2026.11.25_NHK.caption.pes.jsonl")
+        );
+        assert_eq!(
+            Path::new(&pes_raw[0].temporary_path),
+            Path::new("out").join("2026.11.25_NHK.caption.pes.jsonl.part")
+        );
+
+        let mmtp_artifacts = build_initial_artifacts(
+            output,
+            Path::new("input.tlv"),
+            Some("tlv-mmtp:asset=stpp:packet=f130"),
+            &selection,
+            true,
+            true,
+        );
+        let mmtp_raw: Vec<_> = mmtp_artifacts
+            .iter()
+            .filter(|item| item.kind == "raw-evidence")
+            .collect();
+        assert_eq!(mmtp_raw.len(), 1);
+        assert_eq!(
+            Path::new(&mmtp_raw[0].path),
+            Path::new("out").join("2026.11.25_NHK.caption.mmtp.jsonl")
+        );
+        let drcs_report: Vec<_> = mmtp_artifacts
+            .iter()
+            .filter(|item| item.kind == "drcs-report")
+            .collect();
+        assert_eq!(drcs_report.len(), 1);
+        assert_eq!(
+            Path::new(&drcs_report[0].path),
+            Path::new("out").join("2026.11.25_NHK.drcs.json")
+        );
+    }
+
+    #[test]
+    fn prepare_preview_index_dir_ignores_locked_historical_subdirs_and_avoids_collisions() {
+        let temp = TestTempDir::new("preview-index");
+        let root = temp.0.join("preview-index");
+        let locked_dir = root.join("old-locked");
+        let stale_dir = root.join("old-stale");
+        std::fs::create_dir_all(&locked_dir).expect("locked dir");
+        std::fs::create_dir_all(&stale_dir).expect("stale dir");
+        std::fs::write(stale_dir.join("captions.caption.jsonl"), b"old").expect("stale file");
+
+        let locked_file_path = locked_dir.join("captions.caption.jsonl");
+        #[cfg(windows)]
+        let locked_handle = {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(true)
+                .write(true)
+                .share_mode(0)
+                .open(&locked_file_path)
+                .expect("open locked historical file")
+        };
+        #[cfg(not(windows))]
+        let locked_handle = std::fs::File::create(&locked_file_path).expect("open historical file");
+
+        let first = prepare_preview_index_dir(&root).expect("first preview index dir");
+        assert!(first.is_dir());
+        assert!(!stale_dir.exists());
+
+        let second = prepare_preview_index_dir(&root).expect("second preview index dir");
+        assert!(second.is_dir());
+        assert_ne!(first, second);
+
+        #[cfg(windows)]
+        assert!(locked_dir.exists());
+
+        drop(locked_handle);
     }
 }
 
@@ -723,24 +1140,14 @@ pub fn start_preview_index(
     track_id: Option<u16>,
     state: State<'_, Arc<AppState>>,
 ) -> Result<PreviewIndexStart, String> {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|value| value.as_millis())
-        .unwrap_or_default();
     let root = app
         .path()
         .app_data_dir()
         .map_err(|error| format!("Could not resolve preview data directory: {error}"))?
         .join("preview-index");
-    if root.exists() {
-        fs::remove_dir_all(&root)
-            .map_err(|error| format!("Could not replace stale preview index: {error}"))?;
-    }
-    let directory = root.join(format!("{stamp}"));
-    fs::create_dir_all(&directory)
-        .map_err(|error| format!("Could not create preview data directory: {error}"))?;
+    let directory = prepare_preview_index_dir(&root)?;
     let output = directory.join("captions.ass");
-    let archive = output.with_extension("caption.jsonl");
+    let archive = derive_sidecar_path(&output, "caption.jsonl");
     start_export_impl(
         app,
         state.inner(),

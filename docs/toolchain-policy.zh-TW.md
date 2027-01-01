@@ -6,7 +6,7 @@
 
 本儲存庫透過 `rust-toolchain.toml` 將 Rust 固定為 `1.97.1`。CI 與本機候選發行版本建置必須使用該檔案，不得使用未限定版本的 `stable`。同一工具鏈中的 Rustfmt 與 Clippy 也是門檻的一部分。
 
-桌面前端支援 Node.js 22 LTS，並使用已提交的 npm 鎖定檔。驗證與封裝必須使用 `npm ci`，不得進行不受限制的相依套件更新。較新的 Node 版本可能可在本機運作，但並非發行基準。
+桌面前端支援 Node.js 24 LTS，並使用已提交的 npm 鎖定檔。驗證與封裝必須使用 `npm ci`，不得進行不受限制的相依套件更新。
 
 Windows 11 x86-64 是 Alpha 套件及原生預覽的驗收平台。Worker、Tauri 編譯與前端檢查仍會在 Windows、macOS 與 Linux 上進行，但 macOS/Linux 原生預覽後端則延後實作。
 

@@ -15,7 +15,7 @@ ResubWinny welcomes focused fixes and features that preserve its backend-first a
 
 ## Local setup
 
-Use the pinned Rust toolchain in `rust-toolchain.toml`, Node.js 22 LTS, and `npm ci` in `studio-tauri`. Generated files belong below `build/` and are not source changes.
+Use the pinned Rust toolchain in `rust-toolchain.toml`, Node.js 24 LTS, and `npm ci` in `studio-tauri`. Generated files belong below `build/` and are not source changes.
 
 Windows native-preview development also requires 7-Zip and the explicitly installed, hash-verified libmpv runtime:
 

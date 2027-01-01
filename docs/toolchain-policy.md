@@ -6,7 +6,7 @@
 
 本仓库通过 `rust-toolchain.toml` 将 Rust 固定为 `1.97.1`。CI 和本地候选发布版本构建必须使用该文件，而非未限定版本的 `stable`。同一工具链中的 Rustfmt 和 Clippy 是门禁的一部分。
 
-桌面前端支持 Node.js 22 LTS，并使用已提交的 npm 锁定文件。验证和打包必须使用 `npm ci`，不得进行不受约束的依赖项刷新。较新的 Node 版本可能可在本地运行，但并非发布基线。
+桌面前端支持 Node.js 24 LTS，并使用已提交的 npm 锁定文件。验证和打包必须使用 `npm ci`，不得进行不受约束的依赖项刷新。
 
 Windows 11 x86-64 是 Alpha 软件包及原生预览的验收平台。Worker、Tauri 编译和前端检查仍会在 Windows、macOS 和 Linux 上进行，但 macOS/Linux 原生预览后端暂缓实现。
 

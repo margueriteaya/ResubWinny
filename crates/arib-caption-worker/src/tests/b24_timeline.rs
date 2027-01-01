@@ -836,7 +836,7 @@ fn b24_flat_groups_merge_interleaved_exact_timings_after_active_regions_close() 
     let mut editable_writer = None;
     flush_b24_flat_groups(
         &mut writer,
-        &mut editable_writer,
+        editable_writer.as_mut(),
         &mut pending,
         &active,
         false,
@@ -848,7 +848,7 @@ fn b24_flat_groups_merge_interleaved_exact_timings_after_active_regions_close() 
     active.clear();
     flush_b24_flat_groups(
         &mut writer,
-        &mut editable_writer,
+        editable_writer.as_mut(),
         &mut pending,
         &active,
         true,

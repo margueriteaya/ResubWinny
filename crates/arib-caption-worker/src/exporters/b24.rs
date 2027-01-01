@@ -7,7 +7,7 @@ fn b24_interval_end(interval: &RegionInterval) -> Option<i64> {
 
 pub(crate) fn flush_b24_flat_groups(
     writer: &mut BufWriter<File>,
-    editable_writer: &mut Option<BufWriter<File>>,
+    mut editable_writer: Option<&mut BufWriter<File>>,
     pending: &mut BTreeMap<(i64, i64), Vec<RegionInterval>>,
     active: &HashMap<RegionKey, RegionInterval>,
     flush_all: bool,
@@ -26,7 +26,7 @@ pub(crate) fn flush_b24_flat_groups(
     for timing in ready {
         let intervals = pending.remove(&timing).unwrap_or_default();
         if options.preserve_position {
-            if let Some(editable_writer) = editable_writer.as_mut() {
+            if let Some(editable_writer) = editable_writer.as_deref_mut() {
                 write_ass_interval_group(editable_writer, &intervals, options)?;
             }
         } else {
@@ -60,64 +60,56 @@ where
         ));
     }
     let track = select_b24_track(discover_b24_tracks(path)?, options.track_id)?;
-    let temporary = output.with_extension("ass.part");
-    let drcs_directory = output.with_extension("drcs");
+    let drcs_directory = derive_sidecar_path(output, "drcs");
     let drcs_report_path = options
         .drcs_report
-        .then(|| output.with_extension("drcs.json"));
+        .then(|| derive_sidecar_path(output, "drcs.json"));
     if drcs_report_path.as_ref().is_some_and(|path| path.exists()) && !options.overwrite {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
             "DRCS report already exists",
         ));
     }
-    let mut writer = BufWriter::new(File::create(&temporary)?);
-    let ttml = options.ttml.then(|| output.with_extension("ttml"));
-    let ttml_temporary = ttml.as_ref().map(|path| path.with_extension("ttml.part"));
-    let mut ttml_writer = match &ttml_temporary {
-        Some(path) => {
-            let mut writer = BufWriter::new(File::create(path)?);
-            write_ttml_header(&mut writer)?;
-            Some(writer)
+    let mut writer = PartWriter::create(output)?;
+    let ttml = options.ttml.then(|| derive_sidecar_path(output, "ttml"));
+    let mut ttml_writer = match &ttml {
+        Some(ttml_path) => {
+            let mut part = PartWriter::create(ttml_path)?;
+            write_ttml_header(part.writer_mut())?;
+            Some(part)
         }
         None => None,
     };
     let archive = options
         .archive
-        .then(|| output.with_extension("caption.jsonl"));
-    let archive_temporary = archive
-        .as_ref()
-        .map(|path| path.with_extension("jsonl.part"));
-    let mut archive_writer = match &archive_temporary {
-        Some(temporary_path) => {
-            let mut writer = BufWriter::new(File::create(temporary_path)?);
-            write_archive_header(&mut writer, path, "arib_std_b24")?;
-            Some(writer)
+        .then(|| derive_sidecar_path(output, "caption.jsonl"));
+    let mut archive_writer = match &archive {
+        Some(archive_path) => {
+            let mut part = PartWriter::create(archive_path)?;
+            write_archive_header(part.writer_mut(), path, "arib_std_b24")?;
+            Some(part)
         }
         None => None,
     };
     let raw = options
         .raw
-        .then(|| output.with_extension("caption.pes.jsonl"));
-    let raw_temporary = raw.as_ref().map(|path| path.with_extension("jsonl.part"));
-    let mut raw_writer = match &raw_temporary {
-        Some(temporary_path) => {
-            let mut writer = BufWriter::new(File::create(temporary_path)?);
-            write_raw_header(&mut writer, path, "arib_std_b24")?;
-            Some(writer)
+        .then(|| derive_sidecar_path(output, "caption.pes.jsonl"));
+    let mut raw_writer = match &raw {
+        Some(raw_path) => {
+            let mut part = PartWriter::create(raw_path)?;
+            write_raw_header(part.writer_mut(), path, "arib_std_b24")?;
+            Some(part)
         }
         None => None,
     };
-    write_ass_header(&mut writer)?;
-    let editable_temporary = (options.preserve_position && (options.srt || options.webvtt))
-        .then(|| output.with_extension("editable.ass.part"));
-    let mut editable_writer = match &editable_temporary {
-        Some(path) => {
-            let mut writer = BufWriter::new(File::create(path)?);
-            write_ass_header(&mut writer)?;
-            Some(writer)
-        }
-        None => None,
+    write_ass_header(writer.writer_mut())?;
+    let mut editable_writer = if options.preserve_position && (options.srt || options.webvtt) {
+        let editable_target = derive_sidecar_path(output, "editable.ass");
+        let mut part = PartWriter::create(&editable_target)?;
+        write_ass_header(part.writer_mut())?;
+        Some(part)
+    } else {
+        None
     };
     // Keep only the currently visible regions.  A full recording can be hundreds of
     // gigabytes long, while this state stays bounded by a single caption plane.
@@ -158,7 +150,7 @@ where
             }
             assess_b24_scene(&options, &scene)?;
             if let Some(archive_writer) = &mut archive_writer {
-                write_archive_record(archive_writer, "scene", &scene)?;
+                write_archive_record(archive_writer.writer_mut(), "scene", &scene)?;
             }
             final_scene_end = caption_end(
                 scene.pts_ms,
@@ -170,7 +162,7 @@ where
             {
                 interval.source_pid = Some(source_pid);
                 if options.preserve_position {
-                    write_ass_interval(&mut writer, &interval, &options)?;
+                    write_ass_interval(writer.writer_mut(), &interval, &options)?;
                 }
                 if !options.preserve_position || editable_writer.is_some() {
                     pending_flat
@@ -179,15 +171,18 @@ where
                         .push(interval.clone());
                 }
                 if let Some(ttml_writer) = &mut ttml_writer {
-                    write_ttml_interval(ttml_writer, &interval, &options)?;
+                    write_ttml_interval(ttml_writer.writer_mut(), &interval, &options)?;
                 }
                 if let Some(archive_writer) = &mut archive_writer {
-                    write_caption_archive_record(archive_writer, CaptionCueRef::B24(&interval))?;
+                    write_caption_archive_record(
+                        archive_writer.writer_mut(),
+                        CaptionCueRef::B24(&interval),
+                    )?;
                 }
             }
             flush_b24_flat_groups(
-                &mut writer,
-                &mut editable_writer,
+                writer.writer_mut(),
+                editable_writer.as_mut().map(PartWriter::writer_mut),
                 &mut pending_flat,
                 &active_regions,
                 false,
@@ -199,7 +194,7 @@ where
         cancelled,
         |pid, packet_offset, pes| {
             if let Some(raw_writer) = &mut raw_writer {
-                write_raw_pes_record(raw_writer, pid, packet_offset, pes)?;
+                write_raw_pes_record(raw_writer.writer_mut(), pid, packet_offset, pes)?;
             }
             Ok(())
         },
@@ -209,19 +204,11 @@ where
             summary
         }
         Err(error) => {
-            let _ = fs::remove_file(&temporary);
-            if let Some(path) = &archive_temporary {
-                let _ = fs::remove_file(path);
-            }
-            if let Some(path) = &ttml_temporary {
-                let _ = fs::remove_file(path);
-            }
-            if let Some(path) = &raw_temporary {
-                let _ = fs::remove_file(path);
-            }
-            if let Some(path) = &editable_temporary {
-                let _ = fs::remove_file(path);
-            }
+            drop(writer);
+            drop(archive_writer);
+            drop(ttml_writer);
+            drop(raw_writer);
+            drop(editable_writer);
             if options.drcs_report
                 && !report_drcs.is_empty()
                 && write_drcs_report(output, path, &drcs_directory, &report_drcs, true)?.is_some()
@@ -234,7 +221,7 @@ where
     for mut interval in finish_scene_intervals(&mut active_regions, final_scene_end) {
         interval.source_pid = Some(last_scene_pid);
         if options.preserve_position {
-            write_ass_interval(&mut writer, &interval, &options)?;
+            write_ass_interval(writer.writer_mut(), &interval, &options)?;
         }
         if !options.preserve_position || editable_writer.is_some() {
             pending_flat
@@ -243,15 +230,18 @@ where
                 .push(interval.clone());
         }
         if let Some(ttml_writer) = &mut ttml_writer {
-            write_ttml_interval(ttml_writer, &interval, &options)?;
+            write_ttml_interval(ttml_writer.writer_mut(), &interval, &options)?;
         }
         if let Some(archive_writer) = &mut archive_writer {
-            write_caption_archive_record(archive_writer, CaptionCueRef::B24(&interval))?;
+            write_caption_archive_record(
+                archive_writer.writer_mut(),
+                CaptionCueRef::B24(&interval),
+            )?;
         }
     }
     flush_b24_flat_groups(
-        &mut writer,
-        &mut editable_writer,
+        writer.writer_mut(),
+        editable_writer.as_mut().map(PartWriter::writer_mut),
         &mut pending_flat,
         &active_regions,
         true,
@@ -269,32 +259,25 @@ where
         None
     };
     if let Some(editable_writer) = editable_writer.as_mut() {
-        editable_writer.flush()?;
+        editable_writer.finish_writer()?;
     }
-    writer.flush()?;
-    publish_file(&temporary, output, options.overwrite)?;
-    if let (Some(mut ttml_writer), Some(ttml), Some(ttml_temporary)) =
-        (ttml_writer, ttml.as_ref(), ttml_temporary.as_ref())
-    {
-        write_ttml_footer(&mut ttml_writer)?;
-        ttml_writer.flush()?;
-        publish_file(ttml_temporary, ttml, options.overwrite)?;
+    writer.publish(output, options.overwrite)?;
+    if let (Some(mut ttml_writer), Some(ttml)) = (ttml_writer, ttml.as_ref()) {
+        write_ttml_footer(ttml_writer.writer_mut())?;
+        ttml_writer.publish(ttml, options.overwrite)?;
     }
-    if let (Some(mut archive_writer), Some(archive), Some(archive_temporary)) =
-        (archive_writer, archive.as_ref(), archive_temporary.as_ref())
-    {
-        write_archive_record(&mut archive_writer, "summary", &summary)?;
-        archive_writer.flush()?;
-        publish_file(archive_temporary, archive, options.overwrite)?;
+    if let (Some(mut archive_writer), Some(archive)) = (archive_writer, archive.as_ref()) {
+        write_archive_record(archive_writer.writer_mut(), "summary", &summary)?;
+        archive_writer.publish(archive, options.overwrite)?;
     }
-    if let (Some(mut raw_writer), Some(raw), Some(raw_temporary)) =
-        (raw_writer, raw.as_ref(), raw_temporary.as_ref())
-    {
-        raw_writer.flush()?;
-        publish_file(raw_temporary, raw, options.overwrite)?;
+    if let (Some(raw_writer), Some(raw)) = (raw_writer, raw.as_ref()) {
+        raw_writer.publish(raw, options.overwrite)?;
     }
-    let (ass, font_directory, srt, webvtt) =
-        finalize_ass_outputs(output, editable_temporary.as_deref(), &options)?;
+    let (ass, font_directory, srt, webvtt) = finalize_ass_outputs(
+        output,
+        editable_writer.as_ref().map(PartWriter::path),
+        &options,
+    )?;
     let primary = ass
         .as_ref()
         .or(ttml.as_ref())

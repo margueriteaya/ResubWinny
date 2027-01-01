@@ -15,7 +15,7 @@ ResubWinny 歡迎能維持後端優先架構的聚焦修正與功能。開始涉
 
 ## 本機環境
 
-使用 `rust-toolchain.toml` 固定的 Rust 工具鏈、Node.js 22 LTS，並在 `studio-tauri` 中執行 `npm ci`。產生的檔案應位於 `build/` 下，不屬於原始碼變更。
+使用 `rust-toolchain.toml` 固定的 Rust 工具鏈、Node.js 24 LTS，並在 `studio-tauri` 中執行 `npm ci`。產生的檔案應位於 `build/` 下，不屬於原始碼變更。
 
 Windows 原生預覽開發還需要 7-Zip，以及明確安裝並透過雜湊驗證的 libmpv 執行階段：
 

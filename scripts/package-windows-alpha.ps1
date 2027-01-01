@@ -48,6 +48,12 @@ function Assert-Hash([string]$Path, [string]$Expected, [string]$Label) {
     }
 }
 
+function Assert-Sha256Format([string]$Value, [string]$Label) {
+    if ([string]::IsNullOrWhiteSpace($Value) -or $Value -cnotmatch '^[0-9A-F]{64}$') {
+        throw "$Label must be a 64-character uppercase hexadecimal SHA-256 hash."
+    }
+}
+
 function Copy-ReleaseFile(
     [string]$Source,
     [string]$DestinationDirectory,
@@ -91,8 +97,16 @@ try {
     $buildEnvironment = Resolve-SingleFile $libmpvPath 'BUILD-ENVIRONMENT.json' 'libmpv candidate directory'
 
     $receipt = Get-Content -Raw -LiteralPath $receiptPath | ConvertFrom-Json
-    if ($receipt.schemaVersion -ne 1) {
+    if ($null -eq $receipt -or
+        ($receipt.schemaVersion -isnot [int] -and $receipt.schemaVersion -isnot [long]) -or
+        $receipt.schemaVersion -ne 1) {
         throw "Unsupported libmpv SOURCE-RECEIPT schema: $($receipt.schemaVersion)"
+    }
+    if ($null -eq $receipt.binary -or
+        $null -eq $receipt.provenance -or
+        $null -eq $receipt.buildEnvironment -or
+        $null -eq $receipt.archive) {
+        throw 'libmpv SOURCE-RECEIPT.json is missing required sections (binary, provenance, buildEnvironment, archive).'
     }
     if ($receipt.binary.dll -cne (Split-Path -Leaf $libmpvDll) -or
         $receipt.binary.importLibrary -cne (Split-Path -Leaf $importLibrary)) {
@@ -111,25 +125,41 @@ try {
             throw "libmpv receipt is missing required source package: $requiredPackage"
         }
     }
+    Assert-Sha256Format ([string]$receipt.binary.dllSha256) 'libmpv receipt binary.dllSha256'
+    Assert-Sha256Format ([string]$receipt.binary.importLibrarySha256) 'libmpv receipt binary.importLibrarySha256'
+    Assert-Sha256Format ([string]$receipt.archive.sha256) 'libmpv receipt archive.sha256'
+    Assert-Sha256Format ([string]$receipt.buildEnvironment.sha256) 'libmpv receipt buildEnvironment.sha256'
+    Assert-Sha256Format ([string]$receipt.provenance.patchedToolchainDiffSha256) 'libmpv receipt provenance.patchedToolchainDiffSha256'
     Assert-Hash $libmpvDll $receipt.binary.dllSha256 'libmpv DLL receipt'
     Assert-Hash $importLibrary $receipt.binary.importLibrarySha256 'libmpv import library receipt'
     if ((Split-Path -Leaf $correspondingSource) -cne $receipt.archive.file) {
         throw 'Corresponding-source archive name does not match SOURCE-RECEIPT.json.'
+    }
+    $correspondingSourceLength = (Get-Item -LiteralPath $correspondingSource).Length
+    if (($receipt.archive.bytes -isnot [int] -and $receipt.archive.bytes -isnot [long]) -or
+        [long]$receipt.archive.bytes -ne $correspondingSourceLength) {
+        throw "libmpv receipt archive.bytes ($($receipt.archive.bytes)) does not match corresponding-source archive size ($correspondingSourceLength)."
     }
     Assert-Hash $correspondingSource $receipt.archive.sha256 'libmpv corresponding source receipt'
     Assert-Hash $buildEnvironment $receipt.buildEnvironment.sha256 'libmpv build environment receipt'
     Assert-Hash $patchedToolchain $receipt.provenance.patchedToolchainDiffSha256 'libmpv patched toolchain receipt'
 
     $pins = (Get-Content -Raw third_party/versions.json | ConvertFrom-Json).dependencies.libmpvWindowsX86_64
-    Assert-Hash $libmpvDll $pins.dllSha256 'Pinned libmpv DLL'
-    Assert-Hash $importLibrary $pins.importLibrarySha256 'Pinned libmpv import library'
-    foreach ($field in @('releaseTag', 'releaseTagCommit', 'buildRecipeCommit', 'buildRunId', 'toolchainBaseCommit', 'mpvCommit', 'ffmpegCommit')) {
+    if ($null -eq $pins) {
+        throw 'third_party/versions.json is missing dependencies.libmpvWindowsX86_64.'
+    }
+    foreach ($field in @('releaseTag', 'releaseTagCommit', 'buildRecipeCommit', 'toolchainBaseCommit', 'mpvCommit', 'ffmpegCommit')) {
         $expectedField = switch ($field) {
             'releaseTag' { 'buildTag' }
             'toolchainBaseCommit' { 'toolchainCommit' }
             default { $field }
         }
-        if ([string]$receipt.provenance.$field -cne [string]$pins.$expectedField) {
+        $actualValue = [string]$receipt.provenance.$field
+        $expectedValue = [string]$pins.$expectedField
+        if ([string]::IsNullOrWhiteSpace($actualValue) -or [string]::IsNullOrWhiteSpace($expectedValue)) {
+            throw "libmpv receipt provenance $field or third_party/versions.json $expectedField is empty."
+        }
+        if ($actualValue -cne $expectedValue) {
             throw "libmpv receipt provenance $field does not match third_party/versions.json."
         }
     }

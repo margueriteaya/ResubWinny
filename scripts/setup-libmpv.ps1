@@ -1,4 +1,8 @@
-param([switch]$Force)
+param(
+    [switch]$Force,
+    [Alias('VerifyOnly')]
+    [switch]$Preinstalled
+)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -8,6 +12,19 @@ $dependency = $manifest.dependencies.libmpvWindowsX86_64
 $destination = Join-Path $root 'third_party\libmpv\windows-x86_64'
 $dll = Join-Path $destination 'libmpv-2.dll'
 $importLibrary = Join-Path $destination 'libmpv.dll.a'
+
+if ($Force -and $Preinstalled) {
+    throw '-Force cannot be combined with -Preinstalled.'
+}
+
+if ($Preinstalled) {
+    if (-not (Test-Path -LiteralPath $dll -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $importLibrary -PathType Leaf)) {
+        throw "Preinstalled Windows libmpv runtime is missing from $destination. Refusing to download; install libmpv-2.dll and libmpv.dll.a first."
+    }
+    Write-Output "Verified preinstalled Windows libmpv runtime in $destination"
+    return
+}
 
 function Test-ExpectedFile([string]$Path, [string]$ExpectedHash) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }

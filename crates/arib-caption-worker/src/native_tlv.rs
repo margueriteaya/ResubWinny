@@ -754,7 +754,13 @@ mod tests {
         assert_eq!(conflict.issue_code, "unresolved_drcs_text_target");
         assert_eq!(conflict.formats, ["ASS"]);
         assert!(!output.exists());
-        assert!(!output.with_extension("ass.part").exists());
+        assert!(
+            !fs::read_dir(&directory)
+                .unwrap()
+                .filter_map(Result::ok)
+                .any(|entry| entry.file_name().to_string_lossy().ends_with(".part")),
+            ".part leftover remained in test directory"
+        );
 
         let options = ConversionOptions {
             preserve_drcs: false,
@@ -803,7 +809,13 @@ mod tests {
         assert_eq!(conflict.available_actions[0], "open_drcs_mapping");
         assert!(conflict.drcs_report_created);
         assert!(!output.exists());
-        assert!(!output.with_extension("ass.part").exists());
+        assert!(
+            !fs::read_dir(&directory)
+                .unwrap()
+                .filter_map(Result::ok)
+                .any(|entry| entry.file_name().to_string_lossy().ends_with(".part")),
+            ".part leftover remained in test directory"
+        );
 
         let report_path = output.with_extension("drcs.json");
         let report: serde_json::Value =

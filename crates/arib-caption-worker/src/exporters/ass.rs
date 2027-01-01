@@ -1683,7 +1683,7 @@ fn scale_ass_coordinate(value: i32, scale: f32) -> i32 {
 }
 
 pub(crate) fn write_ass_font_directory(output: &Path, overwrite: bool) -> io::Result<PathBuf> {
-    let directory = output.with_extension("fonts");
+    let directory = derive_sidecar_path(output, "fonts");
     fs::create_dir_all(&directory)?;
     let font = directory.join("rounded-mplus-1m-arib.ttf");
     let license = directory.join("LICENSE.rounded-mplus-1m-arib.txt");
@@ -1693,11 +1693,9 @@ pub(crate) fn write_ass_font_directory(output: &Path, overwrite: bool) -> io::Re
             "ASS font sidecar already exists",
         ));
     }
-    let font_part = font.with_extension("ttf.part");
-    fs::write(&font_part, bundled_ass_font())?;
-    publish_file(&font_part, &font, true)?;
-    let license_part = license.with_extension("txt.part");
-    fs::write(&license_part, ASS_ARIB_FONT_LICENSE)?;
-    publish_file(&license_part, &license, true)?;
+    let font_part = write_unique_part_file(&font, bundled_ass_font())?;
+    publish_file(&font_part, &font, overwrite)?;
+    let license_part = write_unique_part_file(&license, ASS_ARIB_FONT_LICENSE)?;
+    publish_file(&license_part, &license, overwrite)?;
     Ok(directory)
 }

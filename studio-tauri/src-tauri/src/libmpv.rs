@@ -269,16 +269,46 @@ impl LibMpvPlayer {
         height: i32,
         force: bool,
     ) -> Result<bool, String> {
+        // SAFETY: caller upholds this method's GL context and framebuffer contract.
+        unsafe { self.render_frame_checked(framebuffer, width, height, force) }
+            .map(|outcome| outcome.rendered)
+    }
+
+    /// Draws an mpv frame into the supplied OpenGL framebuffer while always
+    /// reporting whether libmpv signalled `MPV_RENDER_UPDATE_FRAME` for this
+    /// tick, even when `force` is true.
+    /// # Safety
+    ///
+    /// The OpenGL context passed to `start_render` must be current on the
+    /// calling thread, and `framebuffer` must name a complete framebuffer in
+    /// that context.
+    pub(crate) unsafe fn render_frame_checked(
+        &self,
+        framebuffer: i32,
+        width: i32,
+        height: i32,
+        force: bool,
+    ) -> Result<RenderFrameOutcome, String> {
         if width <= 0 || height <= 0 {
-            return Ok(false);
+            return Ok(RenderFrameOutcome {
+                rendered: false,
+                mpv_updated: false,
+            });
         }
         let Some(context) = self.render_context else {
-            return Ok(false);
+            return Ok(RenderFrameOutcome {
+                rendered: false,
+                mpv_updated: false,
+            });
         };
         let update = self.api.render_context_update.expect("checked render api");
         // SAFETY: `context` is this player's live render context.
-        if !force && unsafe { update(context) } & MPV_RENDER_UPDATE_FRAME == 0 {
-            return Ok(false);
+        let mpv_updated = unsafe { update(context) } & MPV_RENDER_UPDATE_FRAME != 0;
+        if !force && !mpv_updated {
+            return Ok(RenderFrameOutcome {
+                rendered: false,
+                mpv_updated: false,
+            });
         }
         let mut fbo = MpvOpenGlFbo {
             fbo: framebuffer,
@@ -308,7 +338,10 @@ impl LibMpvPlayer {
         if result < 0 {
             return Err(format!("libmpv OpenGL frame rendering failed ({result})."));
         }
-        Ok(true)
+        Ok(RenderFrameOutcome {
+            rendered: true,
+            mpv_updated,
+        })
     }
 
     /// Reports that the completed frame entered the presentation pipeline.
@@ -447,6 +480,12 @@ impl LibMpvPlayer {
             .then_some(())
             .ok_or_else(|| format!("libmpv option failed ({result})."))
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RenderFrameOutcome {
+    pub rendered: bool,
+    pub mpv_updated: bool,
 }
 
 #[cfg(windows)]

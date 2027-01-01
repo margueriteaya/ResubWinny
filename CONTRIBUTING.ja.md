@@ -15,7 +15,7 @@ ResubWinny は、バックエンド優先のアーキテクチャを保つ、焦
 
 ## ローカル環境
 
-`rust-toolchain.toml` で固定した Rust toolchain、Node.js 22 LTS、`studio-tauri` 内での `npm ci` を使用します。生成物は `build/` の下に置き、source change には含めません。
+`rust-toolchain.toml` で固定した Rust toolchain、Node.js 24 LTS、`studio-tauri` 内での `npm ci` を使用します。生成物は `build/` の下に置き、source change には含めません。
 
 Windows native-preview の開発には、7-Zip と、明示的に install し hash 検証した libmpv runtime も必要です。
 

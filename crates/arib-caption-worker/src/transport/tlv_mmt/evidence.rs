@@ -118,9 +118,8 @@ pub(crate) fn dump_tlv_stpp_raw(
             "output exists; pass --overwrite to replace it",
         ));
     }
-    let temporary = output.with_extension("jsonl.part");
-    let mut writer = BufWriter::new(File::create(&temporary)?);
-    write_tlv_raw_header(&mut writer, path)?;
+    let mut part = PartWriter::create(output)?;
+    write_tlv_raw_header(part.writer_mut(), path)?;
     let mut reader = BufReader::with_capacity(1024 * 1024, crate::input::open_input(path)?);
     let mut offset = probe.sync_offset.unwrap_or_default() as u64;
     reader.seek(SeekFrom::Start(offset))?;
@@ -151,14 +150,13 @@ pub(crate) fn dump_tlv_stpp_raw(
             Some(&mut captured_assets),
         );
         for payload in captured_payloads {
-            write_tlv_raw_payload(&mut writer, packet_offset, &payload)?;
+            write_tlv_raw_payload(part.writer_mut(), packet_offset, &payload)?;
         }
         for payload in captured_assets {
-            write_tlv_asset_payload(&mut writer, packet_offset, &payload)?;
+            write_tlv_asset_payload(part.writer_mut(), packet_offset, &payload)?;
         }
     }
-    writer.flush()?;
-    publish_file(&temporary, output, overwrite)?;
+    part.publish(output, overwrite)?;
     Ok(TlvRawExtractionSummary {
         tlv_packets: diagnostics.packets,
         mmtp_packets: diagnostics.mmtp_packets,
